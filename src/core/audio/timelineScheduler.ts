@@ -12,6 +12,7 @@ import type {
   ScheduledSessionEvents
 } from './audioTypes';
 import { renderChordPattern, createTempoMap, segmentChordBlockByStyleMarkers, type RenderedNote } from '../music';
+import { getEffectiveClipDurationSeconds } from './audioClipDsp';
 import {
   normalizePatternChainToLinear,
   type ChannelConfig,
@@ -36,7 +37,14 @@ interface TimelineScheduleInput {
   defaultPattern: string;
   chordOctaveShift: number;
   tracks: Array<{ id: string; channelId: string; notes?: PianoRollTrack['notes'] }>;
-  audioClips?: Array<{ isMuted?: boolean; startBeat: number; durationSeconds?: number }>;
+  audioClips?: Array<{
+    isMuted?: boolean;
+    startBeat: number;
+    durationSeconds?: number;
+    warpToProjectBpm?: boolean;
+    detectedBpm?: number;
+    playbackRate?: number;
+  }>;
   drumChannels: DrumChannel[];
   patternChain: PatternChainItem[];
   isPatternRepeatOn: boolean;
@@ -195,14 +203,23 @@ function scheduleTimelineCore(
     }
   }
 
-  // 4. Clips de Audio Multitrack (Extender maxBeat a la duración total de los clips de audio)
+  // 4. Clips de Audio Multitrack (Extender maxBeat a la duración efectiva de los clips de audio)
   const audioClips = input.audioClips;
   if (audioClips && audioClips.length > 0) {
     for (let i = 0; i < audioClips.length; i++) {
       const clip = audioClips[i];
       if (clip.isMuted) continue;
       const clipStartSec = tempoMap.beatToSeconds(clip.startBeat);
-      const clipEndSec = clipStartSec + (clip.durationSeconds || 0);
+      const effectiveDurSec = getEffectiveClipDurationSeconds(
+        {
+          durationSeconds: clip.durationSeconds || 0,
+          warpToProjectBpm: clip.warpToProjectBpm,
+          detectedBpm: clip.detectedBpm,
+          playbackRate: clip.playbackRate
+        },
+        bpm
+      );
+      const clipEndSec = clipStartSec + effectiveDurSec;
       const clipEndBeat = tempoMap.secondsToBeat(clipEndSec);
       const ceiled = Math.ceil(clipEndBeat);
       if (ceiled > maxBeat) maxBeat = ceiled;

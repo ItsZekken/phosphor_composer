@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useSongStore } from '../../store/songStore';
 import { toneEngine } from '../../audio/toneEngine';
 import { createTempoMap } from '../../core/music';
+import { getEffectiveClipDurationBeats } from '../../core/audio/audioClipDsp';
 import { normalizePatternChainToLinear } from '../../utils/typeDefinitions';
 
 interface StructuralTick {
@@ -99,7 +100,7 @@ export const GlobalScrubber: React.FC = () => {
     }
 
     for (let i = 0; i < audioClips.length; i++) {
-      const end = audioClips[i].startBeat + (audioClips[i].durationSeconds * bpm) / 60;
+      const end = audioClips[i].startBeat + getEffectiveClipDurationBeats(audioClips[i], bpm);
       if (end > maxBeat) maxBeat = end;
     }
 

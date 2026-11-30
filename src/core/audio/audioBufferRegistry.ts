@@ -7,6 +7,7 @@
 
 import { generateId } from '../../utils/idGenerator';
 import { audioBufferToWav } from '../../utils/wavEncoder';
+import { clearClipDspCache } from './audioClipDsp';
 
 const DB_NAME = 'phosphor_audio_db';
 const DB_VERSION = 1;
@@ -77,6 +78,7 @@ class AudioBufferRegistry {
   public deleteBuffer(id: string): void {
     this.buffers.delete(id);
     this.peaksCache.delete(id);
+    clearClipDspCache(id);
   }
 
   /**

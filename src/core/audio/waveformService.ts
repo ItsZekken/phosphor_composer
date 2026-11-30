@@ -11,7 +11,7 @@ export const DEFAULT_LODS = [64, 256, 1024, 4096];
 
 class WaveformService {
   private worker: Worker | null = null;
-  private pendingRequests = new Map<string, (peaks: Record<number, Float32Array>) => void>();
+  private pendingRequests = new Map<string, Array<(peaks: Record<number, Float32Array>) => void>>();
 
   constructor() {
     this.initWorker();
@@ -27,10 +27,10 @@ class WaveformService {
           for (const [lodStr, peaks] of Object.entries(peaksByLod)) {
             audioBufferRegistry.setPeaks(id, Number(lodStr), peaks);
           }
-          const callback = this.pendingRequests.get(id);
-          if (callback) {
+          const callbacks = this.pendingRequests.get(id);
+          if (callbacks) {
             this.pendingRequests.delete(id);
-            callback(peaksByLod);
+            for (const cb of callbacks) cb(peaksByLod);
           }
         };
       } catch (err) {
@@ -60,7 +60,12 @@ class WaveformService {
 
     if (this.worker) {
       return new Promise<Record<number, Float32Array>>((resolve) => {
-        this.pendingRequests.set(bufferId, resolve);
+        const existing = this.pendingRequests.get(bufferId);
+        if (existing) {
+          existing.push(resolve);
+          return;
+        }
+        this.pendingRequests.set(bufferId, [resolve]);
         // Enviamos una copia de los datos del canal
         const clonedData = new Float32Array(channelData);
         const req: WaveformWorkerRequest = {

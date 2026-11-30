@@ -25,6 +25,7 @@ import { normalizeSynthSettings } from './engine/synthPresets';
 import { faderToDb } from './engine/MixerGraph';
 import { normalizeTrackDb } from './engine/audioTrackMath';
 import { audioBufferRegistry } from './audioBufferRegistry';
+import { resolveClipPlaybackBuffer } from './audioClipDsp';
 import { createTempoMap } from '../music';
 import { renderSynthTrackOffline } from './engine/PhosphorDSPKernel';
 import { renderDrumsOffline } from './engine/DrumOfflineRenderer';
@@ -301,10 +302,11 @@ export async function renderSessionToAudioBuffer(
       source.start(0);
     }
 
-    // 4.6. Programar Pistas y Clips de Audio Multitrack
+    // 4.6. Programar Pistas y Clips de Audio Multitrack (Paridad 1:1 con AudioTrackEngine)
     const audioSession = (session as any).audio;
     if (audioSession?.clips && audioSession.clips.length > 0) {
-      const tempoMap = createTempoMap(session.transport.bpm, session.transport.tempoMarkers || []);
+      const projectBpm = session.transport.bpm || 120;
+      const tempoMap = createTempoMap(projectBpm, session.transport.tempoMarkers || []);
       const audioTracks = audioSession.tracks || [];
       const trackMap = new Map(audioTracks.map((t: any) => [t.id, t]));
       const anySolo = audioTracks.some((t: any) => t.solo);
@@ -315,27 +317,30 @@ export async function renderSessionToAudioBuffer(
         if (track?.muted) continue;
         if (anySolo && !track?.solo) continue;
 
-        const buffer = audioBufferRegistry.getBuffer(clip.bufferId);
-        if (!buffer) continue;
+        const rawBuffer = audioBufferRegistry.getBuffer(clip.bufferId);
+        if (!rawBuffer) continue;
 
+        const resolved = resolveClipPlaybackBuffer(clip, rawBuffer, projectBpm);
         const clipStartSec = tempoMap.beatToSeconds(clip.startBeat);
-        const playDuration = clip.durationSeconds;
-        const sourceOffset = clip.sourceOffsetSeconds;
+        const playDuration = resolved.timelineDurationSeconds;
+        const sourceOffset = resolved.bufferOffsetSeconds;
 
         if (clipStartSec >= totalDurationSeconds) continue;
+        if (playDuration <= 0.005 || sourceOffset >= resolved.buffer.duration - 0.002) continue;
 
         try {
-          const toneBuffer = new Tone.ToneAudioBuffer(buffer);
+          const toneBuffer = new Tone.ToneAudioBuffer(resolved.buffer);
           const channelNode = getChannelNode(clip.trackId);
-          const clipGain = clip.gain ?? 1.0;
-          const clipVolDb = Tone.gainToDb(clipGain);
-          const clipVolNode = new Tone.Volume(clipVolDb).connect(channelNode.volumeNode);
-          enforceStereo(clipVolNode);
+          const source = new Tone.ToneBufferSource({
+            url: toneBuffer,
+            playbackRate: resolved.sourcePlaybackRate
+          }).connect(channelNode.volumeNode);
+          enforceStereo(source);
 
-          const player = new Tone.Player(toneBuffer).connect(clipVolNode);
-          player.fadeIn = Math.max(0.003, clip.fadeInSeconds || 0.003);
-          player.fadeOut = Math.max(0.003, clip.fadeOutSeconds || 0.003);
-          player.start(clipStartSec, sourceOffset, playDuration);
+          const maxFade = Math.max(0.003, playDuration * 0.48);
+          source.fadeIn = Math.min(maxFade, Math.max(0.003, clip.fadeInSeconds || 0.003));
+          source.fadeOut = Math.min(maxFade, Math.max(0.003, clip.fadeOutSeconds || 0.003));
+          source.start(clipStartSec, sourceOffset, playDuration, clip.gain ?? 1.0);
         } catch (err) {
           console.warn(`[Exportación Offline] Error al programar clip de audio "${clip.name || clip.id || 'clip'}":`, err);
         }

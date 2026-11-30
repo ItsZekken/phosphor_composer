@@ -348,18 +348,28 @@ export const flattenPatternChain = (chain: PatternChainItem[]): FlatChainStep[] 
 
 export type AudioSnapGrid = 'bar' | 'beat' | '1/2' | '1/4' | '1/8' | '1/16' | 'off';
 
+export type AudioToolMode = 'select' | 'razor';
+
 export interface AudioClip {
   id: string;
   trackId: string;
   bufferId: string; // Referencia al buffer en AudioBufferRegistry / IndexedDB
   name: string;
   startBeat: number; // Posición de inicio en beats musicales
-  sourceOffsetSeconds: number; // Desplazamiento inicial dentro del audio
-  durationSeconds: number; // Duración visible del clip en segundos
-  gain: number; // Multiplicador de ganancia del clip (1.0 = 0 dB)
-  fadeInSeconds: number; // Micro-fade de entrada anti-click
-  fadeOutSeconds: number; // Micro-fade de salida anti-click
+  sourceOffsetSeconds: number; // Desplazamiento inicial dentro del audio fuente (segundos del buffer original)
+  durationSeconds: number; // Duración del recorte fuente en segundos (sin dividir por playbackRate)
+  gain: number; // Multiplicador de ganancia lineal del clip (1.0 = 0 dB, rango 0..4.0)
+  fadeInSeconds: number; // Fade de entrada en segundos de tiempo efectivo de reproducción
+  fadeOutSeconds: number; // Fade de salida en segundos de tiempo efectivo de reproducción
   isMuted: boolean;
+  // --- Propiedades DAW avanzadas (opcionales, 100% retrocompatibles con .phos / .json) ---
+  detectedBpm?: number; // BPM original detectado automáticamente o editado manualmente
+  detectedBpmConfidence?: number; // Confianza de la detección de BPM (0..1)
+  warpToProjectBpm?: boolean; // Si true, el clip se sincroniza dinámicamente al BPM del proyecto
+  preservePitch?: boolean; // Si true, time-stretch WSOLA preservando afinación; si false, repitch tipo cinta
+  playbackRate?: number; // Multiplicador manual de velocidad (1.0 por defecto, rango 0.25..4.0)
+  pitchSemitones?: number; // Transposición en semitonos (-12..+12, 0 por defecto)
+  reversed?: boolean; // Reproducción invertida no destructiva + onda espejada
 }
 
 export interface AudioTrack {

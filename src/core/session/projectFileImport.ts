@@ -8,6 +8,7 @@ import { useSongStore } from '../../store/songStore';
 import { importProjectFromPhosBundle, isPhosBundle } from './phosphorBundle';
 import { importMidiToSession } from '../../utils/midiService';
 import { audioBufferRegistry } from '../audio/audioBufferRegistry';
+import { detectAudioBpm } from '../audio/audioClipDsp';
 import { waveformService } from '../audio/waveformService';
 import { getNativeAudioContext } from '../audio/worklet/PhosphorWorkletNode';
 import { generateId } from '../../utils/idGenerator';
@@ -40,7 +41,11 @@ export function isSupportedProjectFile(file: File): boolean {
 
 export async function importAudioFilesToTracks(
   files: File[],
-  options?: { switchToTracksView?: boolean }
+  options?: {
+    switchToTracksView?: boolean;
+    targetTrackId?: string | null;
+    startBeat?: number;
+  }
 ): Promise<number> {
   const audioFiles = files.filter(isSupportedAudioFile);
   if (audioFiles.length === 0) return 0;
@@ -53,8 +58,12 @@ export async function importAudioFilesToTracks(
 
   const state = useSongStore.getState();
   let importedCount = 0;
+  let lastClipId: string | null = null;
+  let firstDetectedBpm: number | null = null;
+  let firstDetectedConfidence = 0;
 
-  for (const file of audioFiles) {
+  for (let i = 0; i < audioFiles.length; i++) {
+    const file = audioFiles[i];
     try {
       const arrayBuffer = await file.arrayBuffer();
       const audioBuffer = await nativeCtx.decodeAudioData(arrayBuffer);
@@ -62,26 +71,57 @@ export async function importAudioFilesToTracks(
       audioBufferRegistry.saveBufferToIndexedDB(bufferId, audioBuffer).catch(() => {});
       waveformService.getOrGeneratePeaks(bufferId, audioBuffer).catch(() => {});
 
+      // Detección rápida y automática de BPM en cliente (< 35ms)
+      const bpmAnalysis = detectAudioBpm(audioBuffer);
+      const hasValidBpm = bpmAnalysis.confidence >= 0.15;
+      if (i === 0 && hasValidBpm) {
+        firstDetectedBpm = bpmAnalysis.bpm;
+        firstDetectedConfidence = bpmAnalysis.confidence;
+      }
+
       const latest = useSongStore.getState();
       const clipName = stripFileExtension(file.name);
-      const trackId =
-        latest.armedTrackId ||
-        (latest.audioTracks.length === 1 && latest.audioClips.length === 0 ? latest.audioTracks[0].id : null) ||
-        latest.addAudioTrack(clipName);
+      let trackId: string;
+      if (i === 0 && options?.targetTrackId && latest.audioTracks.some((t) => t.id === options.targetTrackId)) {
+        trackId = options.targetTrackId;
+      } else if (
+        i === 0 &&
+        (latest.armedTrackId ||
+          (latest.audioTracks.length === 1 && latest.audioClips.length === 0))
+      ) {
+        trackId = latest.armedTrackId || latest.audioTracks[0].id;
+      } else {
+        trackId = latest.addAudioTrack(clipName);
+      }
+
+      const clipId = `clip_${generateId()}`;
+      const targetBeat =
+        typeof options?.startBeat === 'number'
+          ? Math.max(0, options.startBeat)
+          : Math.floor(latest.currentBeat || 0);
 
       latest.addAudioClip({
-        id: `clip_${generateId()}`,
+        id: clipId,
         trackId,
         bufferId,
         name: clipName,
-        startBeat: Math.floor(latest.currentBeat || 0),
+        startBeat: targetBeat,
         sourceOffsetSeconds: 0,
         durationSeconds: audioBuffer.duration,
         gain: 1.0,
         fadeInSeconds: 0.005,
         fadeOutSeconds: 0.005,
-        isMuted: false
+        isMuted: false,
+        detectedBpm: hasValidBpm ? bpmAnalysis.bpm : undefined,
+        detectedBpmConfidence: bpmAnalysis.confidence,
+        warpToProjectBpm: false,
+        preservePitch: true,
+        playbackRate: 1.0,
+        pitchSemitones: 0,
+        reversed: false
       });
+
+      lastClipId = clipId;
       importedCount++;
     } catch (err) {
       notify.error(`No se pudo importar "${file.name}"`, (err as Error).message);
@@ -89,14 +129,23 @@ export async function importAudioFilesToTracks(
   }
 
   if (importedCount > 0) {
-    if (options?.switchToTracksView && state.activeView !== 'audio-tracks') {
-      useSongStore.getState().setActiveView('audio-tracks');
+    const updatedStore = useSongStore.getState();
+    if (lastClipId) {
+      updatedStore.selectClip(lastClipId);
     }
-    notify.success(
-      importedCount === 1
-        ? `Audio importado: ${stripFileExtension(audioFiles[0].name)}`
-        : `${importedCount} archivos de audio importados a Tracks`
-    );
+    if (options?.switchToTracksView && state.activeView !== 'audio-tracks') {
+      updatedStore.setActiveView('audio-tracks');
+    }
+
+    if (importedCount === 1) {
+      const bpmDetail =
+        firstDetectedBpm !== null
+          ? `~${firstDetectedBpm} BPM detectado (${Math.round(firstDetectedConfidence * 100)}%) · usa SYNC BPM para ajustar`
+          : undefined;
+      notify.success(`Audio importado: ${stripFileExtension(audioFiles[0].name)}`, bpmDetail, 4200);
+    } else {
+      notify.success(`${importedCount} archivos de audio importados a Tracks`);
+    }
   }
 
   return importedCount;

@@ -2,7 +2,7 @@
  * AudioTracksToolbar.tsx
  * Barra superior de herramientas y controles para la estación de trabajo de pistas de audio (Tracks).
  * Sigue la suite unificada de hardware analógico de Phosphor (UnifiedToolbar, botones físicos, bandejas táctiles)
- * y mantiene consistencia absoluta con los botones Mute/Solo de cabecera a la izquierda.
+ * con herramientas Cursor/Cuchilla, Snap musical, Auto-Follow, Modo Compacto y Zoom-to-Fit.
  */
 
 import React, { useRef } from 'react';
@@ -12,45 +12,65 @@ import {
   Upload,
   Scissors,
   Sliders,
-  Magnet
+  Magnet,
+  MousePointer2,
+  Slice,
+  Maximize2,
+  Navigation,
+  Rows3
 } from 'lucide-react';
 import { useSongStore } from '../../store/songStore';
 import { UnifiedToolbar } from '../shared/UnifiedToolbar';
 import { PhysicalZoomControl } from '../shared/PhysicalZoomControl';
 import { CustomSelect } from '../ui/CustomSelect';
-import { audioBufferRegistry } from '../../core/audio/audioBufferRegistry';
-import { waveformService } from '../../core/audio/waveformService';
-import { getNativeAudioContext } from '../../core/audio/worklet/PhosphorWorkletNode';
-import { generateId } from '../../utils/idGenerator';
+import { importAudioFilesToTracks, isSupportedAudioFile } from '../../core/session/projectFileImport';
+import { getEffectiveClipDurationBeats } from '../../core/audio/audioClipDsp';
+import { createTempoMap } from '../../core/music';
 
-export const AudioTracksToolbar: React.FC = () => {
+interface AudioTracksToolbarProps {
+  onZoomToFit?: () => void;
+}
+
+function formatMiniClock(secondsTotal: number): string {
+  const safe = Math.max(0, Math.floor(secondsTotal));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+export const AudioTracksToolbar: React.FC<AudioTracksToolbarProps> = ({ onZoomToFit }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const audioTracks = useSongStore((state) => state.audioTracks);
   const audioClips = useSongStore((state) => state.audioClips);
-  const bpm = useSongStore((state) => state.bpm);
-  const timeSignature = useSongStore((state) => state.timeSignature);
+  const bpm = useSongStore((state) => state.bpm || 120);
+  const tempoMarkers = useSongStore((state) => state.tempoMarkers || []);
+  const timeSignature = useSongStore((state) => state.timeSignature || '4/4');
   const selectedTrackId = useSongStore((state) => state.selectedTrackId);
   const selectedClipIds = useSongStore((state) => state.selectedClipIds);
   const currentBeat = useSongStore((state) => state.currentBeat);
   const isRecordingAudio = useSongStore((state) => state.isRecordingAudio);
   const armedTrackId = useSongStore((state) => state.armedTrackId);
   const audioSnapGrid = useSongStore((state) => state.audioSnapGrid);
+  const audioToolMode = useSongStore((state) => state.audioToolMode);
+  const audioAutoFollow = useSongStore((state) => state.audioAutoFollow);
+  const audioTrackCompact = useSongStore((state) => state.audioTrackCompact);
   const audioTimelineViewport = useSongStore((state) => state.audioTimelineViewport);
   const audioLatencyCalibrationMs = useSongStore((state) => state.audioLatencyCalibrationMs);
 
   const addAudioTrack = useSongStore((state) => state.addAudioTrack);
   const updateAudioTrack = useSongStore((state) => state.updateAudioTrack);
   const setSelectedTrackId = useSongStore((state) => state.setSelectedTrackId);
-  const addAudioClip = useSongStore((state) => state.addAudioClip);
   const splitAudioClip = useSongStore((state) => state.splitAudioClip);
   const setAudioSnapGrid = useSongStore((state) => state.setAudioSnapGrid);
+  const setAudioToolMode = useSongStore((state) => state.setAudioToolMode);
+  const setAudioAutoFollow = useSongStore((state) => state.setAudioAutoFollow);
+  const setAudioTrackCompact = useSongStore((state) => state.setAudioTrackCompact);
   const setAudioTimelineViewport = useSongStore((state) => state.setAudioTimelineViewport);
   const setIsLatencyModalOpen = useSongStore((state) => state.setIsLatencyModalOpen);
   const startAudioRecording = useSongStore((state) => state.startAudioRecording);
   const stopAudioRecording = useSongStore((state) => state.stopAudioRecording);
 
-  // Determinar pista activa para los controles rápidos M/S de cabecera
   const activeTrack = audioTracks.find((t) => t.id === selectedTrackId) || audioTracks[0];
   const isMuted = activeTrack?.muted ?? false;
   const isSolo = activeTrack?.solo ?? false;
@@ -67,7 +87,6 @@ export const AudioTracksToolbar: React.FC = () => {
     }
   };
 
-  // 1. Manejo de grabación
   const handleToggleRecord = async () => {
     if (isRecordingAudio) {
       await stopAudioRecording();
@@ -76,57 +95,27 @@ export const AudioTracksToolbar: React.FC = () => {
     }
   };
 
-  // 2. Manejo de importación de audio local (WAV, MP3, OGG, FLAC)
+  // Importación unificada multi-archivo con auto-detección de BPM y toast Phosphor
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const nativeCtx = getNativeAudioContext();
-      if (!nativeCtx) return;
-
-      const audioBuffer = await nativeCtx.decodeAudioData(arrayBuffer);
-      const bufferId = audioBufferRegistry.registerBuffer(audioBuffer);
-      audioBufferRegistry.saveBufferToIndexedDB(bufferId, audioBuffer).catch(() => {});
-      waveformService.getOrGeneratePeaks(bufferId, audioBuffer).catch(() => {});
-
-      let targetTrackId = armedTrackId || selectedTrackId || audioTracks[0]?.id;
-      if (!targetTrackId) {
-        targetTrackId = addAudioTrack(file.name.replace(/\.[^/.]+$/, ''));
-      }
-
-      const newClip = {
-        id: `clip_${generateId()}`,
-        trackId: targetTrackId,
-        bufferId,
-        name: file.name.replace(/\.[^/.]+$/, ''),
-        startBeat: Math.floor(currentBeat),
-        sourceOffsetSeconds: 0,
-        durationSeconds: audioBuffer.duration,
-        gain: 1.0,
-        fadeInSeconds: 0.005,
-        fadeOutSeconds: 0.005,
-        isMuted: false
-      };
-
-      addAudioClip(newClip);
-    } catch (err) {
-      console.warn('[AudioTracksToolbar] Error importando archivo de audio:', err);
-    } finally {
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+    const files = Array.from(e.target.files || []).filter(isSupportedAudioFile);
+    if (files.length > 0) {
+      await importAudioFilesToTracks(files, {
+        targetTrackId: armedTrackId || selectedTrackId || null,
+        startBeat: Math.floor(currentBeat || 0)
+      });
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
   };
 
-  // 3. Herramienta Split (Cortar clips seleccionados o el clip bajo el cabezal en la pista activa)
+  // Herramienta Split en el cabezal
   const clipUnderPlayhead = activeTrack
     ? audioClips.find(
         (c) =>
           c.trackId === activeTrack.id &&
           currentBeat >= c.startBeat &&
-          currentBeat <= c.startBeat + (c.durationSeconds * bpm) / 60
+          currentBeat <= c.startBeat + getEffectiveClipDurationBeats(c, bpm)
       )
     : undefined;
 
@@ -143,8 +132,8 @@ export const AudioTracksToolbar: React.FC = () => {
   const beatsPerMeasure = timeSignature === '3/4' ? 3 : timeSignature === '6/8' ? 6 : 4;
   const measureNum = Math.floor(currentBeat / beatsPerMeasure) + 1;
   const beatInMeasure = Math.floor(currentBeat % beatsPerMeasure) + 1;
+  const currentClockSec = createTempoMap(bpm, tempoMarkers).beatToSeconds(currentBeat);
 
-  // Opciones de pistas para el selector de hardware
   const trackOptions = audioTracks.map((t) => ({
     value: t.id,
     label: (
@@ -163,13 +152,11 @@ export const AudioTracksToolbar: React.FC = () => {
     )
   }));
 
-  
-
   return (
     <UnifiedToolbar
+      className="audio-tracks-unified-toolbar"
       left={
         <>
-          {/* Botones M y S estándar a la izquierda con diseño unificado */}
           <div style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
             <button
               type="button"
@@ -205,7 +192,6 @@ export const AudioTracksToolbar: React.FC = () => {
             </button>
           </div>
 
-          {/* Selector de Pista Activa */}
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
             <span
               style={{
@@ -220,11 +206,10 @@ export const AudioTracksToolbar: React.FC = () => {
               value={activeTrack?.id || ''}
               onChange={(val) => setSelectedTrackId(val)}
               options={trackOptions}
-              style={{ minWidth: '115px' }}
+              style={{ minWidth: '112px' }}
             />
           </div>
 
-          {/* Botón físico para añadir pista */}
           <button
             type="button"
             className="physical-btn"
@@ -237,7 +222,27 @@ export const AudioTracksToolbar: React.FC = () => {
       }
       center={
         <>
-          {/* Botón de Grabación Analógica con LED indicador */}
+          {/* Selector de Herramienta: Cursor (V) / Cuchilla (C) */}
+          <div className="physical-segment-tray" title="Herramienta de edición (V = Selección, C = Cuchilla)">
+            <button
+              type="button"
+              className={`physical-segment-btn ${audioToolMode === 'select' ? 'active' : ''}`}
+              onClick={() => setAudioToolMode('select')}
+              title="Herramienta Selección / Mover / Fades (Tecla V)"
+            >
+              <MousePointer2 size={12} />
+            </button>
+            <button
+              type="button"
+              className={`physical-segment-btn ${audioToolMode === 'razor' ? 'active' : ''}`}
+              onClick={() => setAudioToolMode('razor')}
+              title="Herramienta Cuchilla: clic sobre cualquier clip para cortar (Tecla C)"
+            >
+              <Slice size={12} />
+            </button>
+          </div>
+
+          {/* Grabación Analógica */}
           <button
             type="button"
             className={`physical-btn ${isRecordingAudio ? 'active' : ''}`}
@@ -253,12 +258,12 @@ export const AudioTracksToolbar: React.FC = () => {
             {isRecordingAudio && <span className="physical-led-dot lit-red" />}
           </button>
 
-          {/* Botón Importar Archivo de Audio */}
+          {/* Importar Audio (multi-archivo + auto-BPM) */}
           <button
             type="button"
             className="physical-btn"
             onClick={() => fileInputRef.current?.click()}
-            title="Importar archivo de audio (WAV, MP3, FLAC, OGG)"
+            title="Importar archivos de audio (WAV, MP3, FLAC, OGG) con detección automática de BPM"
           >
             <Upload size={13} />
             <span>CARGAR</span>
@@ -267,38 +272,51 @@ export const AudioTracksToolbar: React.FC = () => {
           <input
             ref={fileInputRef}
             type="file"
-            accept="audio/*"
+            accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a"
+            multiple
             style={{ display: 'none' }}
             onChange={handleFileChange}
           />
 
-          {/* Botón de Corte (Split) */}
+          {/* Dividir en el cabezal */}
           <button
             type="button"
             className="physical-btn"
             onClick={handleSplitAtPlayhead}
             disabled={!canSplit}
-            title={canSplit ? "Dividir clip en el cabezal (Tecla S)" : "Selecciona un clip o sitúa el cabezal sobre una pista con audio (Tecla S)"}
+            title={
+              canSplit
+                ? 'Dividir clip en la posición del cabezal (Tecla S)'
+                : 'Selecciona un clip o sitúa el cabezal sobre una pista con audio (Tecla S)'
+            }
           >
             <Scissors size={13} />
             <span>SPLIT</span>
           </button>
 
-          {/* Bandeja segmentada física de Snap magnético */}
+          {/* Bandeja de Snap magnético ampliada */}
           <div className="physical-segment-tray" title="Ajuste magnético a la cuadrícula (Snap)">
             <button
               type="button"
               className={`physical-segment-btn ${audioSnapGrid !== 'off' ? 'active' : ''}`}
-              onClick={() => setAudioSnapGrid(audioSnapGrid === 'off' ? '1/4' : 'off')}
+              onClick={() => setAudioSnapGrid(audioSnapGrid === 'off' ? 'beat' : 'off')}
               title={audioSnapGrid === 'off' ? 'Activar ajuste magnético (Snap)' : 'Desactivar ajuste magnético (Snap)'}
             >
               <Magnet size={12} />
             </button>
             <button
               type="button"
+              className={`physical-segment-btn ${audioSnapGrid === 'bar' ? 'active' : ''}`}
+              onClick={() => setAudioSnapGrid('bar')}
+              title="Ajuste a compás completo"
+            >
+              C
+            </button>
+            <button
+              type="button"
               className={`physical-segment-btn ${audioSnapGrid === 'beat' ? 'active' : ''}`}
               onClick={() => setAudioSnapGrid('beat')}
-              title="Ajuste a 1 compás / beat"
+              title="Ajuste a 1 beat (negra)"
             >
               1
             </button>
@@ -306,7 +324,7 @@ export const AudioTracksToolbar: React.FC = () => {
               type="button"
               className={`physical-segment-btn ${audioSnapGrid === '1/2' ? 'active' : ''}`}
               onClick={() => setAudioSnapGrid('1/2')}
-              title="Ajuste a 1/2 beat"
+              title="Ajuste a 1/2 beat (corchea)"
             >
               1/2
             </button>
@@ -314,21 +332,61 @@ export const AudioTracksToolbar: React.FC = () => {
               type="button"
               className={`physical-segment-btn ${audioSnapGrid === '1/4' ? 'active' : ''}`}
               onClick={() => setAudioSnapGrid('1/4')}
-              title="Ajuste a 1/4 beat"
+              title="Ajuste a 1/4 beat (semicorchea)"
             >
               1/4
+            </button>
+            <button
+              type="button"
+              className={`physical-segment-btn ${audioSnapGrid === '1/8' ? 'active' : ''}`}
+              onClick={() => setAudioSnapGrid('1/8')}
+              title="Ajuste a 1/8 beat"
+            >
+              1/8
             </button>
           </div>
         </>
       }
       right={
         <>
-          {/* Display LCD de Compás y Beat */}
-          <div className="audio-display-badge" title="Posición actual del cabezal">
-            <span>COMPÁS {measureNum}.{beatInMeasure}</span>
+          {/* Display LCD de Compás y Reloj */}
+          <div className="audio-display-badge" title="Posición actual del cabezal (Compás.Beat · Tiempo)">
+            <span>{measureNum}.{beatInMeasure}</span>
+            <span className="audio-display-sep">·</span>
+            <span className="audio-display-clock">{formatMiniClock(currentClockSec)}</span>
           </div>
 
-          {/* Botón de Calibración de Latencia de Hardware */}
+          {/* Utilidades de vista: Auto-Follow, Altura Compacta y Encuadrar Todo */}
+          <div className="physical-segment-tray">
+            <button
+              type="button"
+              className={`physical-segment-btn ${audioAutoFollow ? 'active' : ''}`}
+              onClick={() => setAudioAutoFollow(!audioAutoFollow)}
+              title={audioAutoFollow ? 'Seguimiento automático del cabezal activo' : 'Activar seguimiento automático del cabezal'}
+            >
+              <Navigation size={12} />
+            </button>
+            <button
+              type="button"
+              className={`physical-segment-btn ${audioTrackCompact ? 'active' : ''}`}
+              onClick={() => setAudioTrackCompact(!audioTrackCompact)}
+              title={audioTrackCompact ? 'Cambiar a carriles amplios' : 'Cambiar a carriles compactos'}
+            >
+              <Rows3 size={12} />
+            </button>
+            {onZoomToFit && (
+              <button
+                type="button"
+                className="physical-segment-btn"
+                onClick={onZoomToFit}
+                title="Encuadrar todos los clips en pantalla (Ctrl+0)"
+              >
+                <Maximize2 size={12} />
+              </button>
+            )}
+          </div>
+
+          {/* Calibración de Latencia */}
           <button
             type="button"
             className="physical-btn"
@@ -339,14 +397,14 @@ export const AudioTracksToolbar: React.FC = () => {
             <span>{audioLatencyCalibrationMs}ms</span>
           </button>
 
-          {/* Control de Zoom Físico Analógico */}
+          {/* Zoom Físico Analógico */}
           <PhysicalZoomControl
             zoomLevel={audioTimelineViewport.zoomLevel / 60}
             onZoomChange={(newZoom) =>
-              setAudioTimelineViewport({ zoomLevel: Math.max(20, Math.round(newZoom * 60)) })
+              setAudioTimelineViewport({ zoomLevel: Math.max(20, Math.min(180, Math.round(newZoom * 60))) })
             }
-            minZoom={0.4}
-            maxZoom={2.5}
+            minZoom={0.35}
+            maxZoom={3.0}
             step={0.15}
           />
         </>

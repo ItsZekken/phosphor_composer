@@ -2,14 +2,13 @@
  * AudioTrackLane.tsx
  * Componentes modulares para la estación multitrack de pistas de audio:
  * - AudioTrackHeader: Panel de control de hardware de pista (izquierdo, fijo),
- *   con fader analógico calibrado en decibeles (-∞ a +24 dB, 0 dB en 75%),
- *   knob rotatorio analógico de paneo (L / C / R) con reseteo rápido por doble click,
- *   y botones Mute/Solo/Arm estilo consola analógica.
- * - AudioTrackLane: Carril de clips sobre la cuadrícula temporal (derecho, desplazable).
+ *   con selector rápido de color, duplicado de pista, conteo de clips,
+ *   knobs analógicos de VOL (dB) y PAN (L/C/R), Arm, Mute/Solo y LED de nivel en vivo.
+ * - AudioTrackLane: Carril de clips con cuadrícula dinámica bloqueada al zoom y compás.
  */
 
 import React, { useState, useEffect } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Copy, Trash2 } from 'lucide-react';
 import type { AudioTrack, AudioClip } from '../../utils/typeDefinitions';
 import { useSongStore } from '../../store/songStore';
 import { AudioClipComponent } from './AudioClipComponent';
@@ -24,23 +23,33 @@ import {
 
 interface AudioTrackHeaderProps {
   track: AudioTrack;
+  clipCount: number;
+  compact?: boolean;
   liveRms?: number;
 }
 
 export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
   track,
+  clipCount,
+  compact = false,
   liveRms = 0
 }) => {
   const selectedTrackId = useSongStore((state) => state.selectedTrackId);
   const setSelectedTrackId = useSongStore((state) => state.setSelectedTrackId);
   const updateAudioTrack = useSongStore((state) => state.updateAudioTrack);
   const removeAudioTrack = useSongStore((state) => state.removeAudioTrack);
+  const duplicateAudioTrack = useSongStore((state) => state.duplicateAudioTrack);
+  const cycleAudioTrackColor = useSongStore((state) => state.cycleAudioTrackColor);
   const setArmedTrackId = useSongStore((state) => state.setArmedTrackId);
   const isPlaying = useSongStore((state) => state.isPlaying);
 
   const [trackName, setTrackName] = useState(track.name);
   const [playbackRms, setPlaybackRms] = useState(0);
   const isSelected = selectedTrackId === track.id;
+
+  useEffect(() => {
+    setTrackName(track.name);
+  }, [track.name]);
 
   const trackDb = normalizeTrackDb(track.volume);
   const faderPos = dbToFaderPos(trackDb);
@@ -92,7 +101,7 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
   };
 
   const handleVolumeReset = () => {
-    updateAudioTrack(track.id, { volume: 0 }); // 0.0 dB
+    updateAudioTrack(track.id, { volume: 0 });
   };
 
   const handlePanChange = (panVal: number) => {
@@ -111,68 +120,85 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
       ? `Paneo: L${Math.round(track.pan * -100)}%`
       : `Paneo: R${Math.round(track.pan * 100)}%`;
 
-  const volTooltip = `Volumen: ${formatDb(trackDb)} dB (0 dB al 75%)`;
+  const volTooltip = `Volumen: ${formatDb(trackDb)} dB (0 dB al 75% · doble clic para reiniciar)`;
   const effectiveRms = track.isArmed ? liveRms : playbackRms;
   const vuHeightPercent = Math.min(100, Math.round(effectiveRms * 280));
 
   return (
     <div
-      className={`audio-track-header ${isSelected ? 'selected' : ''}`}
+      className={`audio-track-header ${isSelected ? 'selected' : ''} ${compact ? 'compact' : ''}`}
       onClick={() => setSelectedTrackId(track.id)}
       style={{ '--channel-color': track.color } as React.CSSProperties}
     >
       {/* Tira indicadora de color de canal en el borde izquierdo */}
       <div className="audio-track-color-strip" style={{ backgroundColor: track.color }} />
 
-      {/* Identificador: Badge de color, Nombre editable y Botón eliminar */}
-      <div className="audio-track-title-strip" onClick={(e) => e.stopPropagation()}>
-        <span className="audio-track-badge" style={{ backgroundColor: track.color }} />
-        <input
-          className="audio-track-name-input"
-          value={trackName}
-          onChange={(e) => setTrackName(e.target.value)}
-          onBlur={handleNameBlur}
-          onKeyDown={handleNameKeyDown}
-          title="Doble clic o escribe para renombrar"
-        />
-        <button
-          type="button"
-          className="audio-track-delete-btn"
-          onClick={(e) => {
-            e.stopPropagation();
-            removeAudioTrack(track.id);
-          }}
-          title="Eliminar pista"
-        >
-          <Trash2 size={12} />
-        </button>
+      {/* Identificador: Swatch de color clicable, Nombre editable, conteo y acciones rápidas */}
+      <div className="audio-track-title-col" onClick={(e) => e.stopPropagation()}>
+        <div className="audio-track-title-strip">
+          <button
+            type="button"
+            className="audio-track-badge-btn"
+            style={{ backgroundColor: track.color }}
+            onClick={() => cycleAudioTrackColor(track.id)}
+            title="Cambiar color de la pista"
+            aria-label="Cambiar color de la pista"
+          />
+          <input
+            className="audio-track-name-input"
+            value={trackName}
+            onChange={(e) => setTrackName(e.target.value)}
+            onBlur={handleNameBlur}
+            onKeyDown={handleNameKeyDown}
+            title="Haz clic para renombrar la pista"
+          />
+          <div className="audio-track-mini-actions">
+            <button
+              type="button"
+              className="audio-track-action-btn"
+              onClick={() => duplicateAudioTrack(track.id)}
+              title="Duplicar pista con sus clips"
+            >
+              <Copy size={11} />
+            </button>
+            <button
+              type="button"
+              className="audio-track-delete-btn"
+              onClick={() => removeAudioTrack(track.id)}
+              title="Eliminar pista"
+            >
+              <Trash2 size={11} />
+            </button>
+          </div>
+        </div>
+        {!compact && (
+          <div className="audio-track-submeta">
+            <span>{clipCount === 0 ? 'Vacía' : `${clipCount} ${clipCount === 1 ? 'clip' : 'clips'}`}</span>
+            {track.isArmed && <span className="audio-track-rec-tag">ARMADA</span>}
+          </div>
+        )}
       </div>
 
-      {/* Controles analógicos estilo Drum Sequencer: Arm, VOL, PAN, M/S */}
+      {/* Controles analógicos estilo hardware: Arm, VOL, PAN, M/S */}
       <div
         className="audio-track-hardware-controls"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Botón Armar Grabación */}
         <button
           type="button"
           className={`audio-arm-hardware-btn ${track.isArmed ? 'armed' : ''}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setArmedTrackId(track.isArmed ? null : track.id);
-          }}
+          onClick={() => setArmedTrackId(track.isArmed ? null : track.id)}
           title={track.isArmed ? 'Pista armada para grabación (Desarmar)' : 'Armar pista para grabar'}
         >
           <span className="arm-dot">●</span>
         </button>
 
-        {/* Knob de Volumen con calibración en dB */}
         <div className="audio-hardware-knob-wrapper" title={volTooltip}>
           <Knob
             value={faderPos}
             min={0}
             max={1}
-            size={22}
+            size={compact ? 20 : 24}
             label="VOL"
             onChange={handleVolumeChange}
             onDoubleClick={handleVolumeReset}
@@ -180,13 +206,12 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
           <span className="audio-knob-readout">{formatDb(trackDb)}</span>
         </div>
 
-        {/* Knob de Paneo estéreo L / C / R */}
         <div className="audio-hardware-knob-wrapper" title={panTooltip}>
           <Knob
             value={track.pan}
             min={-1}
             max={1}
-            size={22}
+            size={compact ? 20 : 24}
             label="PAN"
             onChange={handlePanChange}
             onDoubleClick={handlePanReset}
@@ -196,15 +221,11 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
           </span>
         </div>
 
-        {/* Conmutadores Mute y Solo apilados verticalmente */}
         <div className="drum-mute-solo">
           <button
             type="button"
             className={`ms-btn ${track.muted ? 'active-mute' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              updateAudioTrack(track.id, { muted: !track.muted });
-            }}
+            onClick={() => updateAudioTrack(track.id, { muted: !track.muted })}
             title={track.muted ? 'Desmutear pista' : 'Silenciar pista (Mute)'}
           >
             M
@@ -212,10 +233,7 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
           <button
             type="button"
             className={`ms-btn ${track.solo ? 'active-solo' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              updateAudioTrack(track.id, { solo: !track.solo });
-            }}
+            onClick={() => updateAudioTrack(track.id, { solo: !track.solo })}
             title={track.solo ? 'Desactivar Solo' : 'Aislar pista (Solo)'}
           >
             S
@@ -241,46 +259,66 @@ interface AudioTrackLaneProps {
   track: AudioTrack;
   clips: AudioClip[];
   zoomLevel: number;
+  beatsPerMeasure: number;
   totalWidth: number;
+  compact?: boolean;
+  onEmptyLaneClick?: (trackId: string, beat: number) => void;
 }
 
 export const AudioTrackLane: React.FC<AudioTrackLaneProps> = ({
   track,
   clips,
   zoomLevel,
-  totalWidth
+  beatsPerMeasure,
+  totalWidth,
+  compact = false,
+  onEmptyLaneClick
 }) => {
+  const selectedTrackId = useSongStore((state) => state.selectedTrackId);
   const selectedClipIds = useSongStore((state) => state.selectedClipIds);
   const selectClip = useSongStore((state) => state.selectClip);
   const setSelectedTrackId = useSongStore((state) => state.setSelectedTrackId);
   const snapGrid = useSongStore((state) => state.audioSnapGrid);
 
+  const isSelectedTrack = selectedTrackId === track.id;
+
   const handleLaneClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) {
-      setSelectedTrackId(track.id);
-      const rect = e.currentTarget.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const rawBeat = clickX / zoomLevel;
+    if (e.target !== e.currentTarget) return;
+    setSelectedTrackId(track.id);
 
-      let step = 1;
-      if (snapGrid === 'bar') step = 4;
-      else if (snapGrid === 'beat') step = 1;
-      else if (snapGrid === '1/2') step = 0.5;
-      else if (snapGrid === '1/4') step = 0.25;
-      else if (snapGrid === '1/8') step = 0.125;
-      else if (snapGrid === '1/16') step = 0.0625;
-      else if (snapGrid === 'off') step = 0;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const rawBeat = clickX / zoomLevel;
 
-      const targetBeat = step > 0 ? Math.max(0, Math.round(rawBeat / step) * step) : Math.max(0, rawBeat);
+    let step = 1;
+    if (snapGrid === 'bar') step = beatsPerMeasure;
+    else if (snapGrid === 'beat') step = 1;
+    else if (snapGrid === '1/2') step = 0.5;
+    else if (snapGrid === '1/4') step = 0.25;
+    else if (snapGrid === '1/8') step = 0.125;
+    else if (snapGrid === '1/16') step = 0.0625;
+    else if (snapGrid === 'off') step = 0;
+
+    const targetBeat = step > 0 ? Math.max(0, Math.round(rawBeat / step) * step) : Math.max(0, rawBeat);
+    if (onEmptyLaneClick) {
+      onEmptyLaneClick(track.id, targetBeat);
+    } else {
       toneEngine.seekToBeat(targetBeat);
     }
   };
 
   return (
     <div
-      className="audio-track-lane"
+      className={`audio-track-lane ${isSelectedTrack ? 'selected-lane' : ''} ${compact ? 'compact' : ''}`}
       data-track-id={track.id}
-      style={{ width: totalWidth, minWidth: totalWidth }}
+      style={
+        {
+          width: totalWidth,
+          minWidth: totalWidth,
+          '--beat-px': `${zoomLevel}px`,
+          '--bar-px': `${zoomLevel * beatsPerMeasure}px`
+        } as React.CSSProperties
+      }
       onClick={handleLaneClick}
     >
       {clips.map((clip) => (
