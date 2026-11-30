@@ -12,12 +12,38 @@ import type {
   TempoMarker,
   ChannelConfig, 
   DrumChannel,
+  CustomDrumSample,
   TimeSignature
 } from '../../utils/typeDefinitions';
 import type { NoteClass, ScaleType } from '../music';
 import { normalizePitchClass, noteToMidi } from '../music';
 import { normalizeSynthSettings } from '../audio/engine/synthPresets';
 import { normalizePatternChainItems } from '../../utils/typeDefinitions';
+import { buildCustomSampleUrl, isCustomSampleUrl } from '../../constants/drumSamples';
+
+function normalizeSessionCustomSamples(raw: unknown): CustomDrumSample[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const seen = new Set<string>();
+  const out: CustomDrumSample[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<CustomDrumSample>;
+    const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+    const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name,
+      sampleUrl:
+        typeof obj.sampleUrl === 'string' && isCustomSampleUrl(obj.sampleUrl)
+          ? obj.sampleUrl
+          : buildCustomSampleUrl(id),
+      ...(typeof obj.createdAt === 'number' ? { createdAt: obj.createdAt } : {})
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
 
 export const createEmptyPatterns = (numPatterns = 8, length = 16) => 
   Array.from({ length: numPatterns }).map(() => 
@@ -257,6 +283,7 @@ export function migrateLegacyToV2(raw: LegacySessionV1): { session: SessionV2; w
       isPatternRepeatOn,
       activeDrumKitId,
       drumChannels,
+      customSamples: normalizeSessionCustomSamples((raw as any).customDrumSamples || (raw as any).drums?.customSamples),
       patternLengths: Array.isArray((raw as any).patternLengths)
         ? (raw as any).patternLengths
         : Array.isArray((raw as any).drums?.patternLengths)
@@ -323,6 +350,7 @@ export function deserializeSession(rawInput: unknown): { session: SessionV2; war
       if (Array.isArray(parsedObj.drums.patternChain)) {
         parsedObj.drums.patternChain = normalizePatternChainItems(parsedObj.drums.patternChain);
       }
+      parsedObj.drums.customSamples = normalizeSessionCustomSamples(parsedObj.drums.customSamples);
     }
     // Normalizar synthSettings en todos los canales existentes para robustez total
     if (parsedObj.mixer?.channels) {
@@ -384,6 +412,7 @@ export function serializeSession(state: any, metadataUpdates?: Partial<SessionMe
       isPatternRepeatOn: Boolean(state.isPatternRepeatOn),
       activeDrumKitId: state.activeDrumKitId || 'kit_1',
       drumChannels: state.drumChannels || DEFAULT_DRUM_CHANNELS,
+      customSamples: normalizeSessionCustomSamples(state.customDrumSamples),
       patternLengths: state.patternLengths || Array.from({ length: (state.drumChannels || DEFAULT_DRUM_CHANNELS)[0]?.patterns?.length || 8 }).map(() => 16),
       currentDrumPatternEdit: state.currentDrumPatternEdit,
       drumTimelineViewport: state.drumTimelineViewport || { scrollLeft: 0, zoomLevel: 1.0 }

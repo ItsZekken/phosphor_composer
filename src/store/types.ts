@@ -13,6 +13,7 @@ import type {
   SynthSettings,
   CRTParams,
   DrumChannel,
+  CustomDrumSample,
   DrumStep,
   PatternChainItem,
   PianoRollTrack,
@@ -164,6 +165,7 @@ export interface TrackActions {
 
 export interface DrumState {
   drumChannels: DrumChannel[];
+  customDrumSamples: CustomDrumSample[];
   activeDrumKitId: string;
   patternLengths: number[];
   userDrumPatternEdit: number;
@@ -187,6 +189,9 @@ export interface DrumActions {
   addDrumChannel: (channel: DrumChannel) => void;
   updateDrumChannel: (id: string, updates: Partial<DrumChannel>) => void;
   removeDrumChannel: (id: string) => void;
+  addCustomDrumSample: (sample: CustomDrumSample) => void;
+  removeCustomDrumSample: (id: string) => void;
+  setCustomDrumSamples: (samples: CustomDrumSample[]) => void;
   reorderDrumChannels: (fromIndex: number, toIndex: number) => void;
   toggleDrumStep: (channelId: string, stepIndex: number, patternIndex: number, forceState?: boolean) => void;
   setDrumStepVelocity: (channelId: string, stepIndex: number, patternIndex: number, velocity: number) => void;

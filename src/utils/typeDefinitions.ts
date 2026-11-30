@@ -224,6 +224,13 @@ export interface DrumChannel {
   solo: boolean;
 }
 
+export interface CustomDrumSample {
+  id: string;
+  name: string;
+  sampleUrl: string;
+  createdAt?: number;
+}
+
 export interface PatternChainItem {
   id: string;
   type: 'pattern' | 'group' | 'rest';
