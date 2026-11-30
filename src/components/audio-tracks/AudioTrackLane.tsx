@@ -12,8 +12,10 @@ import { Copy, Trash2 } from 'lucide-react';
 import type { AudioTrack, AudioClip } from '../../utils/typeDefinitions';
 import { useSongStore } from '../../store/songStore';
 import { AudioClipComponent } from './AudioClipComponent';
+import { AUDIO_CLIP_DRAG_MIME } from './PatternPickerSidebar';
 import { Knob } from '../ui/Knob';
 import { toneEngine } from '../../audio/toneEngine';
+import { generateId } from '../../utils/idGenerator';
 import {
   faderPosToDb,
   dbToFaderPos,
@@ -277,19 +279,14 @@ export const AudioTrackLane: React.FC<AudioTrackLaneProps> = ({
   const selectedTrackId = useSongStore((state) => state.selectedTrackId);
   const selectedClipIds = useSongStore((state) => state.selectedClipIds);
   const selectClip = useSongStore((state) => state.selectClip);
+  const addAudioClip = useSongStore((state) => state.addAudioClip);
   const setSelectedTrackId = useSongStore((state) => state.setSelectedTrackId);
   const snapGrid = useSongStore((state) => state.audioSnapGrid);
 
   const isSelectedTrack = selectedTrackId === track.id;
 
-  const handleLaneClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget) return;
-    setSelectedTrackId(track.id);
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const rawBeat = clickX / zoomLevel;
-
+  const snapRawBeat = (rawBeat: number, bypassSnap: boolean): number => {
+    if (bypassSnap || snapGrid === 'off') return Math.max(0, rawBeat);
     let step = 1;
     if (snapGrid === 'bar') step = beatsPerMeasure;
     else if (snapGrid === 'beat') step = 1;
@@ -297,13 +294,57 @@ export const AudioTrackLane: React.FC<AudioTrackLaneProps> = ({
     else if (snapGrid === '1/4') step = 0.25;
     else if (snapGrid === '1/8') step = 0.125;
     else if (snapGrid === '1/16') step = 0.0625;
-    else if (snapGrid === 'off') step = 0;
+    return Math.max(0, Math.round(rawBeat / step) * step);
+  };
 
-    const targetBeat = step > 0 ? Math.max(0, Math.round(rawBeat / step) * step) : Math.max(0, rawBeat);
+  const handleLaneClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    setSelectedTrackId(track.id);
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const targetBeat = snapRawBeat(clickX / zoomLevel, e.altKey);
     if (onEmptyLaneClick) {
       onEmptyLaneClick(track.id, targetBeat);
     } else {
       toneEngine.seekToBeat(targetBeat);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes(AUDIO_CLIP_DRAG_MIME)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    const raw = e.dataTransfer.getData(AUDIO_CLIP_DRAG_MIME);
+    if (!raw) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const src = JSON.parse(raw) as { bufferId: string; name: string; durationSeconds: number };
+      const rect = e.currentTarget.getBoundingClientRect();
+      const targetBeat = snapRawBeat((e.clientX - rect.left) / zoomLevel, e.altKey);
+      const newClip: AudioClip = {
+        id: `clip_${generateId()}`,
+        trackId: track.id,
+        bufferId: src.bufferId,
+        name: src.name,
+        startBeat: targetBeat,
+        sourceOffsetSeconds: 0,
+        durationSeconds: src.durationSeconds,
+        gain: 1.0,
+        fadeInSeconds: 0.005,
+        fadeOutSeconds: 0.005,
+        isMuted: false
+      };
+      addAudioClip(newClip);
+      setSelectedTrackId(track.id);
+      selectClip(newClip.id);
+    } catch (err) {
+      console.warn('[AudioTrackLane] Error al soltar fuente de audio:', err);
     }
   };
 
@@ -320,6 +361,8 @@ export const AudioTrackLane: React.FC<AudioTrackLaneProps> = ({
         } as React.CSSProperties
       }
       onClick={handleLaneClick}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
     >
       {clips.map((clip) => (
         <AudioClipComponent

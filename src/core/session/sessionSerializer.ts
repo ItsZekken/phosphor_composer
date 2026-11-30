@@ -393,11 +393,13 @@ export function deserializeSession(rawInput: unknown): { session: SessionV2; war
  * Serializa el estado de la aplicación en una estructura limpia SessionV2.
  */
 export function serializeSession(state: any, metadataUpdates?: Partial<SessionMetadata>): SessionV2 {
-  const synchronizedTracks: PianoRollTrack[] = (state.tracks || []).map((t: any) => {
-    if (t.id === state.activeTrackId && state.melodyNotes) {
-      return { ...t, notes: state.melodyNotes };
-    }
-    return t;
+  const synchronizedTracks: PianoRollTrack[] = (state.tracks || []).map((t: PianoRollTrack) => {
+    const notes = t.id === state.activeTrackId && state.melodyNotes ? state.melodyNotes : (t.notes || []);
+    return {
+      ...t,
+      notes,
+      ...(Array.isArray(t.regions) && t.regions.length > 0 ? { regions: t.regions } : {})
+    };
   });
 
   return {

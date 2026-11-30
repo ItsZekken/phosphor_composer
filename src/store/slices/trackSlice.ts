@@ -2,9 +2,37 @@ import type { SliceCreator, TrackState, TrackActions } from '../types';
 import type { MelodyNote, PianoRollTrack, ChannelConfig } from '../../utils/typeDefinitions';
 import { generateId } from '../../utils/idGenerator';
 import { PIANO_ROLL_COLOR_PALETTE } from '../../components/visualizer/hooks/useStageTimelineNotes';
+import { getBeatsPerMeasure } from '../../core/audio/arrangementResolver';
+import { invalidateRegionsAfterPianoRollEdit } from '../../core/audio/melodyRegionUtils';
 
 const DEFAULT_TRACK_ID = 'track_melody_1';
 const DEFAULT_CHANNEL_ID = 'melody';
+
+/**
+ * Sincroniza `regions` tras editar notas desde Piano Roll.
+ * Early-return O(1) cuando la pista no tiene regiones explícitas (cero impacto en MIDIs masivos / Rush E).
+ */
+function syncTrackNotesAfterPianoRollEdit(
+  track: PianoRollTrack,
+  nextNotes: MelodyNote[],
+  beatsPerMeasure: number
+): PianoRollTrack {
+  if (!track.regions || track.regions.length === 0) {
+    return { ...track, notes: nextNotes };
+  }
+  const nextRegions = invalidateRegionsAfterPianoRollEdit(
+    track.id,
+    track.notes || [],
+    nextNotes,
+    track.regions,
+    beatsPerMeasure
+  );
+  return {
+    ...track,
+    notes: nextNotes,
+    regions: nextRegions && nextRegions.length > 0 ? nextRegions : undefined
+  };
+}
 
 export const initialTrackState: TrackState = {
   tracks: [
@@ -60,7 +88,8 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
       tracks: [...state.tracks, newTrack],
       channelOrder: [...currentOrder, channelId],
       activeTrackId: trackId,
-      melodyNotes: []
+      melodyNotes: [],
+      selectedPlaylistTrack: { kind: 'melody', trackId }
     };
   }),
 
@@ -76,12 +105,21 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
     }
     const currentOrder = state.channelOrder || Object.keys(state.channels || {});
     const nextChannelOrder = currentOrder.filter(chId => chId !== track?.channelId);
+    const nextSelectedMelodyRegions = (state.selectedMelodyRegionRefs || []).filter(
+      (ref) => ref.trackId !== id
+    );
+    const nextSelectedPlaylistTrack =
+      state.selectedPlaylistTrack?.kind === 'melody' && state.selectedPlaylistTrack.trackId === id
+        ? { kind: 'melody' as const, trackId: nextActiveId }
+        : state.selectedPlaylistTrack;
     return {
       tracks: nextTracks,
       activeTrackId: nextActiveId,
       melodyNotes: nextActiveTrack ? nextActiveTrack.notes : [],
       channels: nextChannels,
-      channelOrder: nextChannelOrder
+      channelOrder: nextChannelOrder,
+      selectedMelodyRegionRefs: nextSelectedMelodyRegions,
+      selectedPlaylistTrack: nextSelectedPlaylistTrack
     };
   }),
 
@@ -130,18 +168,22 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
     tracks: state.tracks.map(t => t.id === state.activeTrackId ? { ...t, viewport: { ...t.viewport, scrollLeft: 0 } } : t)
   })),
 
-  setTrackNotes: (trackId, notes) => set((state) => ({
-    tracks: state.tracks.map(t => t.id === trackId ? { ...t, notes } : t),
-    melodyNotes: state.activeTrackId === trackId ? notes : state.melodyNotes
-  })),
+  setTrackNotes: (trackId, notes) => set((state) => {
+    const barBeats = getBeatsPerMeasure(state.timeSignature);
+    return {
+      tracks: state.tracks.map(t => t.id === trackId ? syncTrackNotesAfterPianoRollEdit(t, notes, barBeats) : t),
+      melodyNotes: state.activeTrackId === trackId ? notes : state.melodyNotes
+    };
+  }),
 
   addMelodyNote: (noteData) => {
     const newNote: MelodyNote = { id: generateId('mn'), ...noteData };
     set((state) => {
+      const barBeats = getBeatsPerMeasure(state.timeSignature);
       const activeTrack = state.tracks.find(t => t.id === state.activeTrackId);
       const currentNotes = activeTrack ? activeTrack.notes : state.melodyNotes;
       const nextNotes = [...currentNotes, newNote];
-      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? { ...t, notes: nextNotes } : t);
+      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
     if (get().isAutoSuggestions) get().updateSuggestions();
@@ -149,10 +191,11 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
 
   updateMelodyNote: (id, updates) => {
     set((state) => {
+      const barBeats = getBeatsPerMeasure(state.timeSignature);
       const activeTrack = state.tracks.find(t => t.id === state.activeTrackId);
       const currentNotes = activeTrack ? activeTrack.notes : state.melodyNotes;
       const nextNotes = currentNotes.map(n => n.id === id ? { ...n, ...updates } : n);
-      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? { ...t, notes: nextNotes } : t);
+      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
     if (get().isAutoSuggestions) get().updateSuggestions();
@@ -160,10 +203,11 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
 
   removeMelodyNote: (id) => {
     set((state) => {
+      const barBeats = getBeatsPerMeasure(state.timeSignature);
       const activeTrack = state.tracks.find(t => t.id === state.activeTrackId);
       const currentNotes = activeTrack ? activeTrack.notes : state.melodyNotes;
       const nextNotes = currentNotes.filter(n => n.id !== id);
-      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? { ...t, notes: nextNotes } : t);
+      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
     if (get().isAutoSuggestions) get().updateSuggestions();
@@ -171,7 +215,8 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
 
   setMelodyNotes: (melodyNotes) => {
     set((state) => {
-      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? { ...t, notes: melodyNotes } : t);
+      const barBeats = getBeatsPerMeasure(state.timeSignature);
+      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, melodyNotes, barBeats) : t);
       return { melodyNotes, tracks: nextTracks };
     });
     if (get().isAutoSuggestions) get().updateSuggestions();
@@ -185,13 +230,14 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
     if (!updates || updates.length === 0) return;
     const updateMap = new Map(updates.map(u => [u.id, u.changes]));
     set((state) => {
+      const barBeats = getBeatsPerMeasure(state.timeSignature);
       const activeTrack = state.tracks.find(t => t.id === state.activeTrackId);
       const currentNotes = activeTrack ? activeTrack.notes : state.melodyNotes;
       const nextNotes = currentNotes.map(n => {
         const changes = updateMap.get(n.id);
         return changes ? { ...n, ...changes } : n;
       });
-      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? { ...t, notes: nextNotes } : t);
+      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
     if (get().isAutoSuggestions) get().updateSuggestions();
@@ -201,10 +247,11 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
     if (!ids || ids.length === 0) return;
     const idSet = new Set(ids);
     set((state) => {
+      const barBeats = getBeatsPerMeasure(state.timeSignature);
       const activeTrack = state.tracks.find(t => t.id === state.activeTrackId);
       const currentNotes = activeTrack ? activeTrack.notes : state.melodyNotes;
       const nextNotes = currentNotes.filter(n => !idSet.has(n.id));
-      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? { ...t, notes: nextNotes } : t);
+      const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
     if (get().isAutoSuggestions) get().updateSuggestions();

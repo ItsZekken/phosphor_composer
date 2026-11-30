@@ -14,10 +14,12 @@ import {
   Sliders,
   Magnet,
   MousePointer2,
+  Paintbrush,
   Slice,
   Maximize2,
   Navigation,
-  Rows3
+  Rows3,
+  PanelLeft
 } from 'lucide-react';
 import { useSongStore } from '../../store/songStore';
 import { UnifiedToolbar } from '../shared/UnifiedToolbar';
@@ -53,6 +55,9 @@ export const AudioTracksToolbar: React.FC<AudioTracksToolbarProps> = ({ onZoomTo
   const armedTrackId = useSongStore((state) => state.armedTrackId);
   const audioSnapGrid = useSongStore((state) => state.audioSnapGrid);
   const audioToolMode = useSongStore((state) => state.audioToolMode);
+  const tracksViewMode = useSongStore((state) => state.tracksViewMode);
+  const playlistTool = useSongStore((state) => state.playlistTool);
+  const isPickerOpen = useSongStore((state) => state.isPickerOpen);
   const audioAutoFollow = useSongStore((state) => state.audioAutoFollow);
   const audioTrackCompact = useSongStore((state) => state.audioTrackCompact);
   const audioTimelineViewport = useSongStore((state) => state.audioTimelineViewport);
@@ -64,6 +69,9 @@ export const AudioTracksToolbar: React.FC<AudioTracksToolbarProps> = ({ onZoomTo
   const splitAudioClip = useSongStore((state) => state.splitAudioClip);
   const setAudioSnapGrid = useSongStore((state) => state.setAudioSnapGrid);
   const setAudioToolMode = useSongStore((state) => state.setAudioToolMode);
+  const setTracksViewMode = useSongStore((state) => state.setTracksViewMode);
+  const setPlaylistTool = useSongStore((state) => state.setPlaylistTool);
+  const setIsPickerOpen = useSongStore((state) => state.setIsPickerOpen);
   const setAudioAutoFollow = useSongStore((state) => state.setAudioAutoFollow);
   const setAudioTrackCompact = useSongStore((state) => state.setAudioTrackCompact);
   const setAudioTimelineViewport = useSongStore((state) => state.setAudioTimelineViewport);
@@ -157,6 +165,43 @@ export const AudioTracksToolbar: React.FC<AudioTracksToolbarProps> = ({ onZoomTo
       className="audio-tracks-unified-toolbar"
       left={
         <>
+          {/* Switch PAT | SONG: PAT = solo Audio (clásico), SONG = puente 1:1 Armonía + Melodías + Batería + Audio */}
+          <div
+            className="physical-segment-tray tracks-mode-switch"
+            role="group"
+            aria-label="Modo de vista Tracks"
+            title="PAT: Solo pistas de Audio · SONG: Arreglo completo 1:1 (Armonía, Piano Roll, Batería y Audio)"
+          >
+            <button
+              type="button"
+              className={`physical-segment-btn tracks-mode-btn ${tracksViewMode === 'pat' ? 'active' : ''}`}
+              onClick={() => setTracksViewMode('pat')}
+              aria-pressed={tracksViewMode === 'pat'}
+            >
+              PAT
+            </button>
+            <button
+              type="button"
+              className={`physical-segment-btn tracks-mode-btn mode-song ${tracksViewMode === 'song' ? 'active' : ''}`}
+              onClick={() => setTracksViewMode('song')}
+              aria-pressed={tracksViewMode === 'song'}
+            >
+              SONG
+            </button>
+          </div>
+
+          {tracksViewMode === 'song' && (
+            <button
+              type="button"
+              className={`physical-btn ${isPickerOpen ? 'active' : ''}`}
+              onClick={() => setIsPickerOpen(!isPickerOpen)}
+              title={isPickerOpen ? 'Ocultar panel de bloques y patrones' : 'Mostrar panel de bloques y patrones (1:1)'}
+              aria-pressed={isPickerOpen}
+            >
+              <PanelLeft size={13} />
+            </button>
+          )}
+
           <div style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
             <button
               type="button"
@@ -222,25 +267,57 @@ export const AudioTracksToolbar: React.FC<AudioTracksToolbarProps> = ({ onZoomTo
       }
       center={
         <>
-          {/* Selector de Herramienta: Cursor (V) / Cuchilla (C) */}
-          <div className="physical-segment-tray" title="Herramienta de edición (V = Selección, C = Cuchilla)">
-            <button
-              type="button"
-              className={`physical-segment-btn ${audioToolMode === 'select' ? 'active' : ''}`}
-              onClick={() => setAudioToolMode('select')}
-              title="Herramienta Selección / Mover / Fades (Tecla V)"
+          {/* Selector de Herramienta: en PAT (Cursor / Cuchilla), en SONG (Cursor / Pintar / Navaja) */}
+          {tracksViewMode === 'song' ? (
+            <div
+              className="physical-segment-tray"
+              title="Herramientas de edición 1:1 (E/V = Cursor · P = Pintar · C = Navaja)"
             >
-              <MousePointer2 size={12} />
-            </button>
-            <button
-              type="button"
-              className={`physical-segment-btn ${audioToolMode === 'razor' ? 'active' : ''}`}
-              onClick={() => setAudioToolMode('razor')}
-              title="Herramienta Cuchilla: clic sobre cualquier clip para cortar (Tecla C)"
-            >
-              <Slice size={12} />
-            </button>
-          </div>
+              <button
+                type="button"
+                className={`physical-segment-btn ${playlistTool === 'select' ? 'active' : ''}`}
+                onClick={() => setPlaylistTool('select')}
+                title="Herramienta Cursor / Seleccionar / Mover / Lazo (Tecla E o V)"
+              >
+                <MousePointer2 size={12} />
+              </button>
+              <button
+                type="button"
+                className={`physical-segment-btn ${playlistTool === 'paint' ? 'active' : ''}`}
+                onClick={() => setPlaylistTool('paint')}
+                title="Herramienta Pintar bloques de Armonía o Batería (Tecla P)"
+              >
+                <Paintbrush size={12} />
+              </button>
+              <button
+                type="button"
+                className={`physical-segment-btn ${playlistTool === 'slice' ? 'active' : ''}`}
+                onClick={() => setPlaylistTool('slice')}
+                title="Herramienta Navaja: clic sobre cualquier bloque o clip para dividir (Tecla C)"
+              >
+                <Slice size={12} />
+              </button>
+            </div>
+          ) : (
+            <div className="physical-segment-tray" title="Herramienta de edición (V = Selección, C = Cuchilla)">
+              <button
+                type="button"
+                className={`physical-segment-btn ${audioToolMode === 'select' ? 'active' : ''}`}
+                onClick={() => setAudioToolMode('select')}
+                title="Herramienta Selección / Mover / Fades (Tecla V)"
+              >
+                <MousePointer2 size={12} />
+              </button>
+              <button
+                type="button"
+                className={`physical-segment-btn ${audioToolMode === 'razor' ? 'active' : ''}`}
+                onClick={() => setAudioToolMode('razor')}
+                title="Herramienta Cuchilla: clic sobre cualquier clip para cortar (Tecla C)"
+              >
+                <Slice size={12} />
+              </button>
+            </div>
+          )}
 
           {/* Grabación Analógica */}
           <button

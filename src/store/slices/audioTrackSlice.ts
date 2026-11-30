@@ -165,7 +165,8 @@ export const createAudioTrackSlice: StateCreator<
 
     set({
       audioTracks: [...state.audioTracks, newTrack],
-      selectedTrackId: id
+      selectedTrackId: id,
+      selectedPlaylistTrack: { kind: 'audio', trackId: id }
     });
     return id;
   },
@@ -243,7 +244,12 @@ export const createAudioTrackSlice: StateCreator<
   },
 
   setSelectedTrackId: (id) => {
-    set({ selectedTrackId: id });
+    set((state) => ({
+      selectedTrackId: id,
+      ...(id
+        ? { selectedPlaylistTrack: { kind: 'audio' as const, trackId: id } }
+        : { selectedPlaylistTrack: state.selectedPlaylistTrack })
+    }));
   },
 
   addAudioClip: (clip) => {
@@ -694,7 +700,13 @@ export const createAudioTrackSlice: StateCreator<
             : [...state.selectedClipIds, id]
         };
       }
-      return { selectedClipIds: [id] };
+      return {
+        selectedClipIds: [id],
+        selectedChordIds: [],
+        selectedChordId: null,
+        selectedMelodyRegionRefs: [],
+        selectedChainIds: []
+      };
     });
   },
 
@@ -735,7 +747,10 @@ export const createAudioTrackSlice: StateCreator<
   },
 
   setAudioToolMode: (mode) => {
-    set({ audioToolMode: mode });
+    set((state) => ({
+      audioToolMode: mode,
+      playlistTool: mode === 'razor' ? 'slice' : state.playlistTool === 'slice' ? 'select' : state.playlistTool
+    }));
   },
 
   setAudioAutoFollow: (enabled) => {

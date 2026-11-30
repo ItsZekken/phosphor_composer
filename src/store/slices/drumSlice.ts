@@ -583,7 +583,8 @@ export const createDrumSlice: SliceCreator<DrumState & DrumActions> = (set, get)
       while (nextMuted.length < nextCount) nextMuted.push(false);
       return {
         drumLaneCount: nextCount,
-        drumLaneMuted: nextMuted
+        drumLaneMuted: nextMuted,
+        selectedPlaylistTrack: { kind: 'drums', laneIndex: createdLaneIndex }
       };
     });
     return createdLaneIndex;
@@ -617,11 +618,21 @@ export const createDrumSlice: SliceCreator<DrumState & DrumActions> = (set, get)
     while (nextMuted.length < currentCount) nextMuted.push(false);
     nextMuted.splice(laneIndex, 1);
 
+    let nextPlaylistTrack = state.selectedPlaylistTrack;
+    if (nextPlaylistTrack.kind === 'drums') {
+      const selLane = nextPlaylistTrack.laneIndex ?? 0;
+      nextPlaylistTrack = {
+        kind: 'drums',
+        laneIndex: Math.min(nextCount - 1, selLane > laneIndex ? selLane - 1 : selLane)
+      };
+    }
+
     return {
       patternChain: nextChain,
       drumLaneCount: nextCount,
       drumLaneMuted: nextMuted.slice(0, nextCount),
-      selectedChainIds: state.selectedChainIds.filter((id) => !removedIds.has(id))
+      selectedChainIds: state.selectedChainIds.filter((id) => !removedIds.has(id)),
+      selectedPlaylistTrack: nextPlaylistTrack
     };
   }),
 

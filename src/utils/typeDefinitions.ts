@@ -166,12 +166,23 @@ export interface SynthSettings {
 
 export type ChannelInstrument = 'synth' | 'piano' | 'sampler';
 
+export interface MelodyRegion {
+  id: string;
+  startBeat: number;
+  durationBeats: number;
+  /** Longitud del motivo base cuando la región fue repetida/estirada en Tracks */
+  loopLengthBeats?: number;
+  name?: string;
+}
+
 export interface PianoRollTrack {
   id: string;
   name: string;
   color: string;
   channelId: string;
   notes: MelodyNote[];
+  /** Límites visuales opcionales (1:1 sobre `notes`) creados al cortar/repetir regiones en Tracks */
+  regions?: MelodyRegion[];
   synthSettings?: SynthSettings;
   viewport?: {
     scrollLeft?: number;
@@ -437,4 +448,30 @@ export interface AudioTrack {
 export interface AudioTracksTimelineViewport {
   scrollLeft: number;
   zoomLevel: number; // Píxeles por beat (default 60)
+}
+
+export type TracksViewMode = 'pat' | 'song';
+
+export type PlaylistTool = 'paint' | 'slice' | 'select';
+
+export type PlaylistTrackSelection =
+  | { kind: 'harmony' }
+  | { kind: 'melody'; trackId: string }
+  | { kind: 'drums'; laneIndex?: number }
+  | { kind: 'audio'; trackId: string };
+
+export interface SelectedMelodyRegionRef {
+  trackId: string;
+  regionId: string;
+}
+
+export interface MelodyRegionClipboardItem {
+  trackId: string;
+  relativeStartBeat: number;
+  originalStartBeat?: number;
+  durationBeats: number;
+  loopLengthBeats?: number;
+  name?: string;
+  /** Notas normalizadas relativas al inicio (0..durationBeats) de la región copiada */
+  notes: MelodyNote[];
 }

@@ -20,6 +20,7 @@ import { getCustomSampleBufferId } from '../constants/drumSamples';
 import { createMixerSlice, initialMixerState, DEFAULT_CHANNELS } from './slices/mixerSlice';
 import { createUISlice, initialUIState } from './slices/uiSlice';
 import { createAudioTrackSlice, initialAudioTrackState, DEFAULT_AUDIO_TRACKS } from './slices/audioTrackSlice';
+import { createPlaylistSlice, initialPlaylistState } from './slices/playlistSlice';
 import { NOTE_CLASSES, transposeNote, transposeChordName } from '../core/music';
 import { deserializeSession } from '../core/session';
 import { getEffectiveDrumLaneCount } from '../utils/typeDefinitions';
@@ -37,6 +38,7 @@ export const useSongStore = create<SongStore>()(
       ...createMixerSlice(set, get, api),
       ...createUISlice(set, get, api),
       ...createAudioTrackSlice(set, get, api),
+      ...createPlaylistSlice(set, get, api),
 
       transposeSong: (semitones: number) => {
         set((state) => {
@@ -82,6 +84,8 @@ export const useSongStore = create<SongStore>()(
           ...initialMixerState,
           ...initialUIState,
           ...initialAudioTrackState,
+          ...initialPlaylistState,
+          tracksViewMode: get().tracksViewMode,
           projectTitle: 'Sin título',
           lastSavedAt: null,
           commandPaletteMode: 'closed',
@@ -178,6 +182,7 @@ export const useSongStore = create<SongStore>()(
           channelOrder: session.mixer.channelOrder,
           selectedChordId: null,
           selectedChordIds: [],
+          selectedMelodyRegionRefs: [],
           currentBeat: 0,
           isPlaying: false,
           isCrtEnabled: get().isCrtEnabled,
@@ -226,7 +231,14 @@ export const useSongStore = create<SongStore>()(
             for (let i = 0; i < pastState.tracks.length; i++) {
               const a = pastState.tracks[i];
               const b = currentState.tracks[i];
-              if (a.id !== b.id || a.name !== b.name || a.channelId !== b.channelId || a.color !== b.color || a.notes !== b.notes) {
+              if (
+                a.id !== b.id ||
+                a.name !== b.name ||
+                a.channelId !== b.channelId ||
+                a.color !== b.color ||
+                a.notes !== b.notes ||
+                a.regions !== b.regions
+              ) {
                 return false;
               }
             }
@@ -239,3 +251,15 @@ export const useSongStore = create<SongStore>()(
     }
   )
 );
+
+// Sincronización automática tras Undo/Redo de Zundo o mutaciones externas de `tracks`:
+// garantizar que `melodyNotes` refleje siempre las notas exactas de la pista activa.
+useSongStore.subscribe((state, prevState) => {
+  if (state.tracks !== prevState.tracks || state.activeTrackId !== prevState.activeTrackId) {
+    const activeTrack = state.tracks.find((t) => t.id === state.activeTrackId) || state.tracks[0];
+    const expectedNotes = activeTrack ? activeTrack.notes : [];
+    if (state.melodyNotes !== expectedNotes) {
+      useSongStore.setState({ melodyNotes: expectedNotes });
+    }
+  }
+});

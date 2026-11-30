@@ -317,6 +317,8 @@ export type SongStore = TransportState &
   UIActions &
   import('./slices/audioTrackSlice').AudioTrackState &
   import('./slices/audioTrackSlice').AudioTrackActions &
+  import('./slices/playlistSlice').PlaylistState &
+  import('./slices/playlistSlice').PlaylistActions &
   ProjectActions;
 
 export type SliceCreator<T> = StateCreator<SongStore, [], [], T>;

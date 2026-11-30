@@ -28,6 +28,7 @@ import type { AudioClip, AudioTrack, AudioSnapGrid } from '../../utils/typeDefin
 import { useSongStore } from '../../store/songStore';
 import { audioBufferRegistry } from '../../core/audio/audioBufferRegistry';
 import { waveformService } from '../../core/audio/waveformService';
+import { startPlaylistGroupDrag } from './playlistGroupDrag';
 import {
   clamp,
   dbToGainSafe,
@@ -378,8 +379,9 @@ export const AudioClipComponent: React.FC<AudioClipComponentProps> = ({
     if (e.button !== 0) return;
     e.stopPropagation();
 
-    // Modo Cuchilla (Razor): cortar justo donde se hizo clic
-    if (toolMode === 'razor') {
+    // Modo Cuchilla (Razor / Slice): cortar justo donde se hizo clic
+    const currentStore = useSongStore.getState();
+    if (toolMode === 'razor' || (currentStore.tracksViewMode === 'song' && currentStore.playlistTool === 'slice')) {
       const rect = e.currentTarget.getBoundingClientRect();
       const relX = e.clientX - rect.left;
       const rawBeat = clip.startBeat + relX / zoomLevel;
@@ -387,6 +389,27 @@ export const AudioClipComponent: React.FC<AudioClipComponentProps> = ({
       splitAudioClip(clip.id, targetBeat);
       setRazorHoverX(null);
       return;
+    }
+
+    // En modo SONG, delegar al arrastre grupal 1:1 cuando hay selección multi-capa/multi-clip o Shift+Drag
+    if (currentStore.tracksViewMode === 'song') {
+      const hasMultiSelection =
+        currentStore.selectedClipIds.length > 1 ||
+        currentStore.selectedChordIds.length > 0 ||
+        currentStore.selectedMelodyRegionRefs.length > 0 ||
+        currentStore.selectedChainIds.length > 0;
+      if ((hasMultiSelection && currentStore.selectedClipIds.includes(clip.id)) || (e.shiftKey && !e.ctrlKey && !e.metaKey)) {
+        startPlaylistGroupDrag({
+          e,
+          anchorKind: 'audio',
+          anchorClipId: clip.id,
+          anchorTrackId: clip.trackId,
+          zoomLevel,
+          snapGrid,
+          beatsPerMeasure
+        });
+        return;
+      }
     }
 
     onSelect(e);
