@@ -18,7 +18,7 @@ import type {
 import type { NoteClass, ScaleType } from '../music';
 import { normalizePitchClass, noteToMidi } from '../music';
 import { normalizeSynthSettings } from '../audio/engine/synthPresets';
-import { normalizePatternChainItems } from '../../utils/typeDefinitions';
+import { getEffectiveDrumLaneCount, normalizePatternChainItems } from '../../utils/typeDefinitions';
 import { buildCustomSampleUrl, isCustomSampleUrl } from '../../constants/drumSamples';
 
 function normalizeSessionCustomSamples(raw: unknown): CustomDrumSample[] | undefined {
@@ -280,6 +280,15 @@ export function migrateLegacyToV2(raw: LegacySessionV1): { session: SessionV2; w
     activeTrackId,
     drums: {
       patternChain,
+      drumLaneCount: getEffectiveDrumLaneCount(
+        patternChain,
+        (raw as any).drumLaneCount ?? (raw as any).drums?.drumLaneCount
+      ),
+      drumLaneMuted: Array.isArray((raw as any).drumLaneMuted)
+        ? (raw as any).drumLaneMuted.map(Boolean)
+        : Array.isArray((raw as any).drums?.drumLaneMuted)
+        ? (raw as any).drums.drumLaneMuted.map(Boolean)
+        : [],
       isPatternRepeatOn,
       activeDrumKitId,
       drumChannels,
@@ -289,6 +298,11 @@ export function migrateLegacyToV2(raw: LegacySessionV1): { session: SessionV2; w
         : Array.isArray((raw as any).drums?.patternLengths)
         ? (raw as any).drums.patternLengths
         : Array.from({ length: drumChannels[0]?.patterns?.length || 8 }).map(() => 16),
+      drumPatternNames: Array.isArray((raw as any).drumPatternNames)
+        ? (raw as any).drumPatternNames
+        : Array.isArray((raw as any).drums?.drumPatternNames)
+        ? (raw as any).drums.drumPatternNames
+        : [],
       drumTimelineViewport: (raw as any).drumTimelineViewport || (raw as any).drums?.drumTimelineViewport || { scrollLeft: 0, zoomLevel: 1.0 }
     },
     mixer: {
@@ -350,6 +364,13 @@ export function deserializeSession(rawInput: unknown): { session: SessionV2; war
       if (Array.isArray(parsedObj.drums.patternChain)) {
         parsedObj.drums.patternChain = normalizePatternChainItems(parsedObj.drums.patternChain);
       }
+      parsedObj.drums.drumLaneCount = getEffectiveDrumLaneCount(
+        parsedObj.drums.patternChain,
+        parsedObj.drums.drumLaneCount
+      );
+      parsedObj.drums.drumLaneMuted = Array.isArray(parsedObj.drums.drumLaneMuted)
+        ? parsedObj.drums.drumLaneMuted.map(Boolean)
+        : [];
       parsedObj.drums.customSamples = normalizeSessionCustomSamples(parsedObj.drums.customSamples);
     }
     // Normalizar synthSettings en todos los canales existentes para robustez total
@@ -409,11 +430,14 @@ export function serializeSession(state: any, metadataUpdates?: Partial<SessionMe
     activeTrackId: state.activeTrackId || synchronizedTracks[0]?.id || 'track_melody_1',
     drums: {
       patternChain: state.patternChain || [],
+      drumLaneCount: getEffectiveDrumLaneCount(state.patternChain, state.drumLaneCount),
+      drumLaneMuted: Array.isArray(state.drumLaneMuted) ? state.drumLaneMuted.map(Boolean) : [],
       isPatternRepeatOn: Boolean(state.isPatternRepeatOn),
       activeDrumKitId: state.activeDrumKitId || 'kit_1',
       drumChannels: state.drumChannels || DEFAULT_DRUM_CHANNELS,
       customSamples: normalizeSessionCustomSamples(state.customDrumSamples),
       patternLengths: state.patternLengths || Array.from({ length: (state.drumChannels || DEFAULT_DRUM_CHANNELS)[0]?.patterns?.length || 8 }).map(() => 16),
+      drumPatternNames: state.drumPatternNames || [],
       currentDrumPatternEdit: state.currentDrumPatternEdit,
       drumTimelineViewport: state.drumTimelineViewport || { scrollLeft: 0, zoomLevel: 1.0 }
     },

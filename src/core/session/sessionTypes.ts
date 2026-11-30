@@ -49,11 +49,14 @@ export interface HarmonyState {
 
 export interface DrumSessionState {
   patternChain: PatternChainItem[];
+  drumLaneCount?: number;
+  drumLaneMuted?: boolean[];
   isPatternRepeatOn: boolean;
   activeDrumKitId: string;
   drumChannels: DrumChannel[];
   customSamples?: CustomDrumSample[];
   patternLengths?: number[];
+  drumPatternNames?: string[];
   currentDrumPatternEdit?: number;
   drumTimelineViewport?: { scrollLeft: number; zoomLevel: number };
 }

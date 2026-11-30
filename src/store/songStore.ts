@@ -22,6 +22,7 @@ import { createUISlice, initialUIState } from './slices/uiSlice';
 import { createAudioTrackSlice, initialAudioTrackState, DEFAULT_AUDIO_TRACKS } from './slices/audioTrackSlice';
 import { NOTE_CLASSES, transposeNote, transposeChordName } from '../core/music';
 import { deserializeSession } from '../core/session';
+import { getEffectiveDrumLaneCount } from '../utils/typeDefinitions';
 
 export * from './types';
 export { DEFAULT_CHANNELS, DEFAULT_DRUM_CHANNELS, DEFAULT_AUDIO_TRACKS };
@@ -160,11 +161,14 @@ export const useSongStore = create<SongStore>()(
           activeTrackId: session.activeTrackId,
           melodyNotes: activeMelodyNotes,
           patternChain: session.drums.patternChain,
+          drumLaneCount: getEffectiveDrumLaneCount(session.drums.patternChain, session.drums.drumLaneCount),
+          drumLaneMuted: Array.isArray(session.drums.drumLaneMuted) ? session.drums.drumLaneMuted.map(Boolean) : [],
           isPatternRepeatOn: session.drums.isPatternRepeatOn,
           activeDrumKitId: session.drums.activeDrumKitId,
           drumChannels: normalizedDrumChannels,
           customDrumSamples: mergedCustomSamples,
           patternLengths: session.drums.patternLengths || Array.from({ length: normalizedDrumChannels[0]?.patterns?.length || 8 }).map(() => 16),
+          drumPatternNames: session.drums.drumPatternNames || [],
           drumTimelineViewport: session.drums.drumTimelineViewport || { scrollLeft: 0, zoomLevel: 1.0 },
           audioTracks: (session as any).audio?.tracks || DEFAULT_AUDIO_TRACKS,
           audioClips: (session as any).audio?.clips || [],
@@ -207,7 +211,10 @@ export const useSongStore = create<SongStore>()(
         chordOctaveShift: state.chordOctaveShift,
         drumChannels: state.drumChannels,
         patternLengths: state.patternLengths,
+        drumPatternNames: state.drumPatternNames,
         patternChain: state.patternChain,
+        drumLaneCount: state.drumLaneCount,
+        drumLaneMuted: state.drumLaneMuted,
         audioTracks: state.audioTracks,
         audioClips: state.audioClips,
       }),
