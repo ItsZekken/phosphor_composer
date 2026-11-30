@@ -2511,3 +2511,20 @@ body.is-ms-swiping * {
   margin: 20px auto;
   max-width: 480px;
 }
+
+
+/* Estabilidad de scroll vertical sin temblor ni rebote en límites (paridad con scrollbar horizontal de 8px) */
+.audio-headers-list {
+  padding-bottom: 24px;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+
+.audio-timeline-viewport {
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+
+.audio-lanes-container {
+  padding-bottom: 16px;
+}

@@ -230,7 +230,7 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
           className={`ms-btn ${muteActive ? 'active-mute' : ''}`}
           onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'mute', muteActive)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === 'Enter') {
               e.preventDefault();
               handleMuteToggle();
             }
@@ -252,7 +252,7 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
           className={`ms-btn ${isSolo ? 'active-solo' : ''}`}
           onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'solo', isSolo)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === 'Enter') {
               e.preventDefault();
               toggleSolo('drums');
             }

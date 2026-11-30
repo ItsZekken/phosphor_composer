@@ -12,7 +12,11 @@ import { ToastContainer } from './components/ui/ToastContainer';
 import { GlobalDropZone } from './components/ui/GlobalDropZone';
 import { CommandPaletteModal } from './components/ui/CommandPaletteModal';
 import { exportSessionToJson } from './core/session';
-import { isTypingTarget, isModalBlockingShortcuts } from './core/shortcuts/isTypingTarget';
+import {
+  isTypingTarget,
+  isTextInputTarget,
+  isModalBlockingShortcuts
+} from './core/shortcuts/isTypingTarget';
 import { notify } from './core/ui/toastBus';
 
 // Carga bajo demanda (Code-Splitting) para optimizar memoria y tiempo de carga inicial
@@ -284,17 +288,6 @@ export default function App() {
         return;
       }
 
-      if (e.key === ' ') {
-        e.preventDefault();
-        toneEngine.init(true).then(() => {
-          const currentStore = useSongStore.getState();
-          currentStore.setPlaying(!currentStore.isPlaying);
-        }).catch((err) => {
-          console.error('[App] Error al alternar reproducción con Space:', err);
-        });
-        return;
-      }
-
       const handleStopAndResetCurrentView = () => {
         toneEngine.stop();
         const currentStore = useSongStore.getState();
@@ -403,9 +396,56 @@ export default function App() {
       }
     };
 
+    // Captura global prioritaria para [Space] = Play/Pause estilo DAW:
+    // Se ejecuta en fase capture antes de botones enfocados, sliders o scroll nativo del navegador.
+    const handleTransportSpaceKeyDown = (e: KeyboardEvent) => {
+      if ((e.code !== 'Space' && e.key !== ' ') || e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+      if (isTextInputTarget(e.target)) {
+        return;
+      }
+      const store = useSongStore.getState();
+      if (store.commandPaletteMode !== 'closed') {
+        return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (e.repeat) return;
+
+      toneEngine.init(true).then(() => {
+        const currentStore = useSongStore.getState();
+        currentStore.setPlaying(!currentStore.isPlaying);
+      }).catch((err) => {
+        console.error('[App] Error al alternar reproducción con Space:', err);
+      });
+    };
+
+    const handleTransportSpaceKeyUp = (e: KeyboardEvent) => {
+      if ((e.code !== 'Space' && e.key !== ' ') || e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+      if (isTextInputTarget(e.target)) {
+        return;
+      }
+      const store = useSongStore.getState();
+      if (store.commandPaletteMode !== 'closed') {
+        return;
+      }
+      // Evita que un <button> enfocado dispare un click sintético al soltar Space
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
+    window.addEventListener('keydown', handleTransportSpaceKeyDown, { capture: true });
+    window.addEventListener('keyup', handleTransportSpaceKeyUp, { capture: true });
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     return () => {
+      window.removeEventListener('keydown', handleTransportSpaceKeyDown, { capture: true });
+      window.removeEventListener('keyup', handleTransportSpaceKeyUp, { capture: true });
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };

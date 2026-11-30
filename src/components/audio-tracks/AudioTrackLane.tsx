@@ -236,7 +236,7 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
             className={`ms-btn ${track.muted ? 'active-mute' : ''}`}
             onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'mute', Boolean(track.muted))}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
+              if (e.key === 'Enter') {
                 e.preventDefault();
                 updateAudioTrack(track.id, { muted: !track.muted });
               }
@@ -254,7 +254,7 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
             className={`ms-btn ${track.solo ? 'active-solo' : ''}`}
             onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'solo', Boolean(track.solo))}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
+              if (e.key === 'Enter') {
                 e.preventDefault();
                 updateAudioTrack(track.id, { solo: !track.solo });
               }

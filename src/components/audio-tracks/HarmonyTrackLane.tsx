@@ -145,7 +145,7 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
           className={`ms-btn ${isMuted ? 'active-mute' : ''}`}
           onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'mute', isMuted)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === 'Enter') {
               e.preventDefault();
               toggleMute('chords');
             }
@@ -163,7 +163,7 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
           className={`ms-btn ${isSolo ? 'active-solo' : ''}`}
           onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'solo', isSolo)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === 'Enter') {
               e.preventDefault();
               toggleSolo('chords');
             }

@@ -107,7 +107,7 @@ export const AudioTracksView: React.FC = () => {
   const timelineViewportRef = useRef<HTMLDivElement | null>(null);
   const lanesContainerRef = useRef<HTMLDivElement | null>(null);
   const emptyFileInputRef = useRef<HTMLInputElement | null>(null);
-  const isSyncingScrollRef = useRef(false);
+  const scrollLeaderRef = useRef<'timeline' | 'headers' | null>(null);
   const marqueeDidDragRef = useRef(false);
   const followYieldedRef = useRef(false);
   const isProgrammaticScrollRef = useRef(false);
@@ -359,7 +359,15 @@ export const AudioTracksView: React.FC = () => {
     }
   }, [isPlaying]);
 
-  // 1. Sincronización bidireccional del scroll vertical + detección de scroll horizontal manual en scrollbar
+  // 1. Sincronización unidireccional por líder activo (elimina cualquier temblor/rebote en límites)
+  const claimTimelineScrollLeader = useCallback(() => {
+    scrollLeaderRef.current = 'timeline';
+  }, []);
+
+  const claimHeadersScrollLeader = useCallback(() => {
+    scrollLeaderRef.current = 'headers';
+  }, []);
+
   const handleTimelineScroll = useCallback(() => {
     const vp = timelineViewportRef.current;
     if (vp && !isProgrammaticScrollRef.current) {
@@ -375,25 +383,28 @@ export const AudioTracksView: React.FC = () => {
       }
     }
 
-    if (isSyncingScrollRef.current) return;
-    if (!vp || !headersListRef.current) return;
+    if (scrollLeaderRef.current === 'headers') return;
+    const headers = headersListRef.current;
+    if (!vp || !headers) return;
 
-    isSyncingScrollRef.current = true;
-    headersListRef.current.scrollTop = vp.scrollTop;
-    requestAnimationFrame(() => {
-      isSyncingScrollRef.current = false;
-    });
+    const maxHeadersTop = Math.max(0, headers.scrollHeight - headers.clientHeight);
+    const nextTop = Math.min(vp.scrollTop, maxHeadersTop);
+    if (Math.abs(headers.scrollTop - nextTop) >= 0.5) {
+      headers.scrollTop = nextTop;
+    }
   }, [yieldAutoFollow]);
 
   const handleHeadersScroll = useCallback(() => {
-    if (isSyncingScrollRef.current) return;
-    if (!timelineViewportRef.current || !headersListRef.current) return;
+    if (scrollLeaderRef.current === 'timeline') return;
+    const vp = timelineViewportRef.current;
+    const headers = headersListRef.current;
+    if (!vp || !headers) return;
 
-    isSyncingScrollRef.current = true;
-    timelineViewportRef.current.scrollTop = headersListRef.current.scrollTop;
-    requestAnimationFrame(() => {
-      isSyncingScrollRef.current = false;
-    });
+    const maxVpTop = Math.max(0, vp.scrollHeight - vp.clientHeight);
+    const nextTop = Math.min(headers.scrollTop, maxVpTop);
+    if (Math.abs(vp.scrollTop - nextTop) >= 0.5) {
+      vp.scrollTop = nextTop;
+    }
   }, []);
 
   // 2. Smart Auto-Follow del cabezal durante la reproducción (cede si el usuario hace scroll manual)
@@ -1562,6 +1573,10 @@ export const AudioTracksView: React.FC = () => {
           <div
             ref={headersListRef}
             className="audio-headers-list"
+            onPointerEnter={claimHeadersScrollLeader}
+            onPointerDown={claimHeadersScrollLeader}
+            onWheel={claimHeadersScrollLeader}
+            onTouchStart={claimHeadersScrollLeader}
             onScroll={handleHeadersScroll}
           >
             {isSongMode && (
@@ -1702,6 +1717,10 @@ export const AudioTracksView: React.FC = () => {
           <div
             ref={timelineViewportRef}
             className="audio-timeline-viewport"
+            onPointerEnter={claimTimelineScrollLeader}
+            onPointerDown={claimTimelineScrollLeader}
+            onWheel={claimTimelineScrollLeader}
+            onTouchStart={claimTimelineScrollLeader}
             onScroll={handleTimelineScroll}
           >
             <div className="audio-timeline-inner" style={{ width: totalTimelineWidth }}>

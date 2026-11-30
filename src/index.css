@@ -50,12 +50,20 @@
   padding: 0;
 }
 
+html, body {
+  overscroll-behavior: none;
+}
+
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
   font-family: 'Outfit', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   overflow: hidden;
   height: 100vh;
+}
+
+button:focus:not(:focus-visible) {
+  outline: none;
 }
 
 #root {
@@ -11690,4 +11698,14 @@ input[type="range"]::-webkit-slider-thumb:hover {
   color: #ffffff;
   box-shadow: 0 0 12px rgba(167, 139, 250, 0.3);
   transform: translateY(-1px);
+}
+
+
+/* Estabilidad de scroll en todos los viewports DAW (sin rubber-band ni scroll-anchoring) */
+.piano-roll-container,
+.timeline-viewport,
+.drum-linear-viewport,
+.pattern-chain-track-wrapper {
+  overscroll-behavior: contain;
+  overflow-anchor: none;
 }
