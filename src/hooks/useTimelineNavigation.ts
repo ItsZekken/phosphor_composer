@@ -8,13 +8,14 @@ interface UseTimelineNavigationOptions {
   maxZoom: number;
   onZoomChange: (nextZoom: number) => void;
   onScrollChange?: (nextScrollLeft: number) => void;
+  onUserHorizontalScroll?: () => void;
   enableMiddleClickPan?: boolean;
 }
 
 /**
  * Navegación unificada para líneas de tiempo horizontales:
  * - Ctrl/Cmd + Rueda o Alt + Rueda: Zoom horizontal anclado al cursor.
- * - Shift + Rueda: Scroll horizontal fluido.
+ * - Shift + Rueda o Trackpad horizontal: Scroll horizontal fluido.
  * - Click central (Middle Button) arrastrar: Paneo libre de la vista.
  */
 export function useTimelineNavigation({
@@ -25,6 +26,7 @@ export function useTimelineNavigation({
   maxZoom,
   onZoomChange,
   onScrollChange,
+  onUserHorizontalScroll,
   enableMiddleClickPan = true
 }: UseTimelineNavigationOptions) {
   useEffect(() => {
@@ -57,8 +59,11 @@ export function useTimelineNavigation({
         }
       } else if (e.shiftKey) {
         e.preventDefault();
+        onUserHorizontalScroll?.();
         el.scrollLeft = Math.max(0, el.scrollLeft + e.deltaY);
         onScrollChange?.(el.scrollLeft);
+      } else if (Math.abs(e.deltaX) > 2) {
+        onUserHorizontalScroll?.();
       }
     };
 
@@ -66,7 +71,7 @@ export function useTimelineNavigation({
     return () => {
       el.removeEventListener('wheel', handleWheel);
     };
-  }, [viewportRef, baseBeatWidth, zoomLevel, minZoom, maxZoom, onZoomChange, onScrollChange]);
+  }, [viewportRef, baseBeatWidth, zoomLevel, minZoom, maxZoom, onZoomChange, onScrollChange, onUserHorizontalScroll]);
 
   useEffect(() => {
     if (!enableMiddleClickPan) return;
@@ -88,6 +93,9 @@ export function useTimelineNavigation({
       const handleMouseMove = (moveEvent: MouseEvent) => {
         const dx = moveEvent.clientX - startX;
         const dy = moveEvent.clientY - startY;
+        if (Math.abs(dx) > 3) {
+          onUserHorizontalScroll?.();
+        }
         el.scrollLeft = Math.max(0, startScrollLeft - dx);
         el.scrollTop = Math.max(0, startScrollTop - dy);
         onScrollChange?.(el.scrollLeft);
@@ -107,5 +115,5 @@ export function useTimelineNavigation({
     return () => {
       el.removeEventListener('mousedown', handleMouseDown);
     };
-  }, [viewportRef, enableMiddleClickPan, onScrollChange]);
+  }, [viewportRef, enableMiddleClickPan, onScrollChange, onUserHorizontalScroll]);
 }

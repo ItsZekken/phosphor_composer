@@ -14,8 +14,7 @@ import {
   Volume2,
   VolumeX,
   ArrowUp,
-  ArrowDown,
-  LayoutGrid
+  ArrowDown
 } from 'lucide-react';
 import type { ChordBlock, NoteClass, ScaleType } from '../../utils/typeDefinitions';
 import { useSongStore } from '../../store/songStore';
@@ -32,9 +31,12 @@ export const CHORD_DRAG_MIME = 'application/x-phosphor-chord';
 
 const HARMONY_ACCENT = '#60a5fa';
 
-export const HarmonyTrackHeader: React.FC = () => {
+interface HarmonyTrackHeaderProps {
+  compact?: boolean;
+}
+
+export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact = false }) => {
   const {
-    chordBlocks,
     chordChannel,
     selectedPlaylistTrack,
     setSelectedPlaylistTrack,
@@ -43,7 +45,6 @@ export const HarmonyTrackHeader: React.FC = () => {
     jumpToHarmonyEditor
   } = useSongStore(
     useShallow((state) => ({
-      chordBlocks: state.chordBlocks || [],
       chordChannel: state.channels?.chords,
       selectedPlaylistTrack: state.selectedPlaylistTrack,
       setSelectedPlaylistTrack: state.setSelectedPlaylistTrack,
@@ -60,7 +61,7 @@ export const HarmonyTrackHeader: React.FC = () => {
 
   return (
     <div
-      className={`audio-track-header midi-track-header harmony-track-header ${isSelected ? 'selected' : ''} ${isMuted ? 'is-muted' : ''}`}
+      className={`audio-track-header midi-track-header harmony-track-header ${isSelected ? 'selected' : ''} ${isMuted ? 'is-muted' : ''} ${compact ? 'compact' : ''}`}
       onClick={() => setSelectedPlaylistTrack({ kind: 'harmony' })}
       onDoubleClick={() => jumpToHarmonyEditor()}
       style={{ '--channel-color': accent } as React.CSSProperties}
@@ -68,34 +69,28 @@ export const HarmonyTrackHeader: React.FC = () => {
     >
       <div className="audio-track-color-strip" style={{ backgroundColor: accent }} />
 
-      <div className="audio-track-title-strip midi-title-strip" onClick={(e) => e.stopPropagation()}>
-        <span className="midi-track-type-pill" style={{ borderColor: `${accent}77`, color: accent }}>
-          CHORDS
-        </span>
+      <div className="midi-header-main" onClick={(e) => e.stopPropagation()}>
         <span className="tracks-fixed-name" onDoubleClick={() => jumpToHarmonyEditor()}>
           {chordChannel?.name || 'Acordes'}
         </span>
-        <button
-          type="button"
-          className="tracks-open-editor-btn"
-          onClick={(e) => {
-            e.stopPropagation();
-            jumpToHarmonyEditor();
-          }}
-          title="Abrir en Chord Palette (Alt+1)"
-        >
-          <ExternalLink size={11} />
-        </button>
       </div>
 
       <div className="midi-track-right-controls" onClick={(e) => e.stopPropagation()}>
-        {chordBlocks.length > 0 && (
-          <span className="midi-track-clip-count" title={`${chordBlocks.length} bloques de acorde`}>
-            {chordBlocks.length}
-          </span>
-        )}
+        <div className="midi-hover-actions">
+          <button
+            type="button"
+            className="tracks-open-editor-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              jumpToHarmonyEditor();
+            }}
+            title="Abrir en Chord Palette (Alt+1)"
+          >
+            <ExternalLink size={11} />
+          </button>
+        </div>
 
-        <div className="drum-mute-solo">
+        <div className="tracks-ms-row">
           <button
             type="button"
             className={`ms-btn ${isMuted ? 'active-mute' : ''}`}
@@ -125,6 +120,7 @@ interface ChordTrackClipProps {
   currentKey: NoteClass;
   scale: ScaleType;
   isSelected: boolean;
+  compact?: boolean;
 }
 
 const ChordTrackClip: React.FC<ChordTrackClipProps> = React.memo(({
@@ -133,7 +129,8 @@ const ChordTrackClip: React.FC<ChordTrackClipProps> = React.memo(({
   beatsPerMeasure,
   currentKey,
   scale,
-  isSelected
+  isSelected,
+  compact = false
 }) => {
   const {
     snapGrid,
@@ -365,32 +362,29 @@ const ChordTrackClip: React.FC<ChordTrackClipProps> = React.memo(({
           title="Ajustar inicio del acorde (Alt para libre)"
         />
 
-        <div className="midi-clip-header" style={{ backgroundColor: 'rgba(96, 165, 250, 0.22)' }}>
-          <span className="midi-clip-header-left">
-            <LayoutGrid size={10} style={{ color: HARMONY_ACCENT, flexShrink: 0 }} />
-            <span className="midi-clip-title">{block.chord}</span>
-            {!isDiad && widthPx > 50 && (
-              <span title="Fuera de la escala actual" style={{ fontSize: '0.58rem' }}>
-                ⚠
-              </span>
-            )}
-          </span>
-          {widthPx > 58 && (
-            <span className="midi-clip-bars">{isMuted ? 'MUTE' : romanDegree || barsLabel}</span>
-          )}
-        </div>
-
-        <div className="chord-track-clip-body">
-          <span className="chord-track-clip-symbol">{block.chord}</span>
-          {widthPx > 86 && (
-            <span className="chord-track-clip-sub">
-              {block.voicing && block.voicing !== 'default' ? block.voicing.toUpperCase() : barsLabel}
-            </span>
-          )}
+        <div className="chord-track-clip-unified">
           <div
-            className="chord-track-role-bar"
+            className="chord-track-role-edge"
             style={{ backgroundColor: `var(--role-${role})` }}
           />
+          <div className="chord-track-clip-main">
+            <span className="chord-track-clip-symbol">
+              {block.chord}
+              {!isDiad && widthPx > 54 && (
+                <span className="chord-track-out-scale" title="Fuera de la escala actual">
+                  ·
+                </span>
+              )}
+            </span>
+            {!compact && widthPx > 78 && block.voicing && block.voicing !== 'default' && (
+              <span className="chord-track-clip-sub">{block.voicing.toUpperCase()}</span>
+            )}
+          </div>
+          {widthPx > 52 && (
+            <span className="chord-track-clip-degree">
+              {isMuted ? 'MUTE' : romanDegree || barsLabel}
+            </span>
+          )}
         </div>
 
         <div
@@ -500,9 +494,14 @@ const ChordTrackClip: React.FC<ChordTrackClipProps> = React.memo(({
 interface HarmonyTrackLaneProps {
   zoomLevel: number;
   totalWidth: number;
+  compact?: boolean;
 }
 
-export const HarmonyTrackLane: React.FC<HarmonyTrackLaneProps> = ({ zoomLevel, totalWidth }) => {
+export const HarmonyTrackLane: React.FC<HarmonyTrackLaneProps> = ({
+  zoomLevel,
+  totalWidth,
+  compact = false
+}) => {
   const {
     chordBlocks,
     selectedChordIds,
@@ -668,19 +667,20 @@ export const HarmonyTrackLane: React.FC<HarmonyTrackLaneProps> = ({ zoomLevel, t
   };
 
   const barPx = zoomLevel * beatsPerMeasure;
+  const phrasePx = barPx * 8;
 
   return (
     <div
-      className={`audio-track-lane midi-track-lane harmony-track-lane ${isMuted ? 'lane-muted' : ''} ${
+      className={`audio-track-lane midi-track-lane harmony-track-lane ${isMuted ? 'lane-muted' : ''} ${compact ? 'compact' : ''} ${
         playlistTool === 'paint' ? 'paint-cursor' : playlistTool === 'slice' ? 'slice-cursor' : ''
       }`}
       data-harmony-lane="true"
       style={{
         width: totalWidth,
         minWidth: totalWidth,
-        backgroundSize: `${barPx}px 100%, ${zoomLevel}px 100%`,
+        backgroundSize: `${barPx}px 100%, ${zoomLevel}px 100%, ${phrasePx}px 100%`,
         backgroundImage:
-          'linear-gradient(to right, rgba(96, 165, 250, 0.22) 1px, transparent 1px), linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px)'
+          'linear-gradient(to right, rgba(255, 255, 255, 0.09) 1px, transparent 1px), linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px), linear-gradient(to right, rgba(255, 255, 255, 0.016) 50%, transparent 50%)'
       }}
       onPointerDown={handleLanePointerDown}
       onDoubleClick={(e) => {
@@ -694,7 +694,7 @@ export const HarmonyTrackLane: React.FC<HarmonyTrackLaneProps> = ({ zoomLevel, t
     >
       {chordBlocks.length === 0 && paintGhosts.length === 0 && !dropGhost && (
         <div className="tracks-empty-lane-hint">
-          Clic o arrastra acordes del panel izquierdo para construir la progresión (1:1 con Chord Palette)
+          Sin acordes · Arrastra desde la paleta o doble clic para abrir Chord Palette
         </div>
       )}
 
@@ -707,6 +707,7 @@ export const HarmonyTrackLane: React.FC<HarmonyTrackLaneProps> = ({ zoomLevel, t
           currentKey={key}
           scale={scale}
           isSelected={selectedChordIds.includes(block.id)}
+          compact={compact}
         />
       ))}
 

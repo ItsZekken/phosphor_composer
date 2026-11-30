@@ -760,8 +760,8 @@ export const AudioClipComponent: React.FC<AudioClipComponentProps> = ({
         />
 
         {/* Cabecera del Clip con Badges DSP */}
-        <div className="audio-clip-header" style={{ background: `${track.color}24` }}>
-          <span className="audio-clip-title">{clip.name}</span>
+        <div className="audio-clip-header" style={{ background: `${track.color}20` }}>
+          <span className="audio-clip-title midi-clip-sticky-label">{clip.name}</span>
           <div className="audio-clip-badges">
             {showPrimaryBadges && clip.warpToProjectBpm && (
               <span className="clip-badge warp" title="Sincronizado al BPM del proyecto">

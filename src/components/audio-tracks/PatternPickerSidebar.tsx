@@ -1,13 +1,10 @@
 /**
  * PatternPickerSidebar.tsx
- * Panel lateral de bloques Phosphor para la vista Tracks:
- * - Acordes diatónicos de la tonalidad activa (para pintar/arrastrar al track de Armonía 1:1)
- * - Patrones de Drum Machine P1..PN (para pintar/arrastrar al track de Batería 1:1)
- * - Acceso rápido a pistas de Piano Roll
- * - Biblioteca de clips de Audio importados/grabados
+ * Paleta lateral minimalista de 3 pestañas separadas (ACORDES · DRUMS · AUDIO) para el modo SONG 1:1.
+ * Sin duplicidades con la toolbar ni con las cabeceras de pista; el panel se abre/cierra desde la toolbar.
  */
 
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   AudioWaveform,
   Plus,
@@ -15,13 +12,7 @@ import {
   Copy,
   Trash2,
   Eraser,
-  ExternalLink,
-  ChevronLeft,
-  ChevronRight,
-  Upload,
-  Grid3X3,
-  Music,
-  LayoutGrid
+  ExternalLink
 } from 'lucide-react';
 import { useSongStore } from '../../store/songStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -38,14 +29,13 @@ import { PatternMiniPreview } from './PatternMiniPreview';
 import { CHORD_DRAG_MIME } from './HarmonyTrackLane';
 import { DRUM_PATTERN_DRAG_MIME } from './DrumTrackLane';
 import { ContextMenuContainer } from '../ui/ContextMenuContainer';
-import { importAudioFilesToTracks, isSupportedAudioFile } from '../../core/session/projectFileImport';
 
 export const AUDIO_CLIP_DRAG_MIME = 'application/x-phosphor-audio-source';
 
-/** Icono compacto estilo teclado MIDI */
+/** Icono compacto estilo teclado MIDI (reutilizado en clips de melodía) */
 export const MidiKeysMiniIcon: React.FC<{ color?: string; size?: number }> = ({
   color = 'currentColor',
-  size = 12
+  size = 11
 }) => (
   <svg
     viewBox="0 0 16 14"
@@ -62,8 +52,6 @@ export const MidiKeysMiniIcon: React.FC<{ color?: string; size?: number }> = ({
   </svg>
 );
 
-type PickerFilter = 'all' | 'chords' | 'drums';
-
 interface DrumCtxMenuState {
   x: number;
   y: number;
@@ -73,7 +61,6 @@ interface DrumCtxMenuState {
 export const PatternPickerSidebar: React.FC = () => {
   const {
     isPickerOpen,
-    setIsPickerOpen,
     pickerTab,
     setPickerTab,
     key,
@@ -87,8 +74,6 @@ export const PatternPickerSidebar: React.FC = () => {
     currentDrumPatternEdit,
     setCurrentDrumPatternEdit,
     patternChain,
-    tracks,
-    channels,
     audioClips,
     timeSignature,
     addDrumPattern,
@@ -96,15 +81,11 @@ export const PatternPickerSidebar: React.FC = () => {
     renameDrumPattern,
     clearDrumPattern,
     removeDrumPattern,
-    addPianoRollTrack,
-    jumpToHarmonyEditor,
-    jumpToMelodyEditor,
     jumpToDrumEditor,
     setPlaylistTool
   } = useSongStore(
     useShallow((state) => ({
       isPickerOpen: state.isPickerOpen,
-      setIsPickerOpen: state.setIsPickerOpen,
       pickerTab: state.pickerTab,
       setPickerTab: state.setPickerTab,
       key: state.key || 'C',
@@ -118,8 +99,6 @@ export const PatternPickerSidebar: React.FC = () => {
       currentDrumPatternEdit: state.currentDrumPatternEdit || 0,
       setCurrentDrumPatternEdit: state.setCurrentDrumPatternEdit,
       patternChain: state.patternChain || [],
-      tracks: state.tracks || [],
-      channels: state.channels || {},
       audioClips: state.audioClips || [],
       timeSignature: state.timeSignature || '4/4',
       addDrumPattern: state.addDrumPattern,
@@ -127,26 +106,20 @@ export const PatternPickerSidebar: React.FC = () => {
       renameDrumPattern: state.renameDrumPattern,
       clearDrumPattern: state.clearDrumPattern,
       removeDrumPattern: state.removeDrumPattern,
-      addPianoRollTrack: state.addPianoRollTrack,
-      jumpToHarmonyEditor: state.jumpToHarmonyEditor,
-      jumpToMelodyEditor: state.jumpToMelodyEditor,
       jumpToDrumEditor: state.jumpToDrumEditor,
       setPlaylistTool: state.setPlaylistTool
     }))
   );
 
-  const [filter, setFilter] = useState<PickerFilter>('all');
   const [showAllEmptyDrums, setShowAllEmptyDrums] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<DrumCtxMenuState | null>(null);
   const [renamingDrumIdx, setRenamingDrumIdx] = useState<number | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
-  const audioInputRef = useRef<HTMLInputElement | null>(null);
 
   const beatsPerMeasure = getBeatsPerMeasure(timeSignature);
   const totalDrumPatterns = drumChannels[0]?.patterns?.length || 8;
   const diatonicChords = useMemo(() => getDiatonicChords(key, scale), [key, scale]);
 
-  // Cerrar menú contextual al clicar fuera o pulsar Escape
   useEffect(() => {
     if (!ctxMenu) return;
     const onDown = (e: MouseEvent) => {
@@ -165,13 +138,9 @@ export const PatternPickerSidebar: React.FC = () => {
     };
   }, [ctxMenu]);
 
-  // Calcular metadatos de patrones de batería en la cadena lineal
   const drumPatternMeta = useMemo(() => {
     const linear = normalizePatternChainToLinear(patternChain);
-    const usedInClips = new Map<number, number>();
-    for (const c of linear) {
-      usedInClips.set(c.patternIndex, (usedInClips.get(c.patternIndex) || 0) + 1);
-    }
+    const usedSet = new Set<number>(linear.map((c) => c.patternIndex));
 
     const list: Array<{
       index: number;
@@ -179,7 +148,7 @@ export const PatternPickerSidebar: React.FC = () => {
       color: string;
       steps: number;
       hasHits: boolean;
-      clipCount: number;
+      isUsed: boolean;
     }> = [];
 
     for (let i = 0; i < totalDrumPatterns; i++) {
@@ -198,21 +167,18 @@ export const PatternPickerSidebar: React.FC = () => {
         color: getDrumPatternColor(i),
         steps,
         hasHits,
-        clipCount: usedInClips.get(i) || 0
+        isUsed: usedSet.has(i)
       });
     }
     return list;
-  }, [drumChannels, patternLengths, drumPatternNames, totalDrumPatterns, patternChain]);
+  }, [drumChannels, patternLengths, drumPatternNames, patternChain, totalDrumPatterns]);
 
   const visibleDrumPatterns = useMemo(() => {
     if (showAllEmptyDrums) return drumPatternMeta;
-    return drumPatternMeta.filter(
-      (p) =>
-        p.index === 0 ||
-        p.hasHits ||
-        p.clipCount > 0 ||
-        p.index === currentDrumPatternEdit
+    const filtered = drumPatternMeta.filter(
+      (p) => p.hasHits || p.isUsed || p.index === currentDrumPatternEdit || p.index === 0
     );
+    return filtered.length > 0 ? filtered : drumPatternMeta.slice(0, 1);
   }, [drumPatternMeta, showAllEmptyDrums, currentDrumPatternEdit]);
 
   const hiddenEmptyDrumCount = drumPatternMeta.length - visibleDrumPatterns.length;
@@ -237,14 +203,14 @@ export const PatternPickerSidebar: React.FC = () => {
     toneEngine.playChordPreview(chord, chordOctaveShift);
   };
 
-  const handleSelectDrumPattern = (idx: number) => {
-    setCurrentDrumPatternEdit(idx);
+  const handleSelectDrumPattern = (index: number) => {
+    setCurrentDrumPatternEdit(index);
     setPlaylistTool('paint');
   };
 
   const handleAddDrumPatternQuick = () => {
     const firstHiddenEmpty = drumPatternMeta.find(
-      (p) => !visibleDrumPatterns.some((v) => v.index === p.index)
+      (p) => !p.hasHits && !p.isUsed && !visibleDrumPatterns.some((v) => v.index === p.index)
     );
     if (firstHiddenEmpty) {
       handleSelectDrumPattern(firstHiddenEmpty.index);
@@ -254,348 +220,197 @@ export const PatternPickerSidebar: React.FC = () => {
     }
   };
 
-  const handleAudioImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).filter(isSupportedAudioFile);
-    if (files.length > 0) {
-      await importAudioFilesToTracks(files);
-    }
-    if (audioInputRef.current) audioInputRef.current.value = '';
-  };
-
-  if (!isPickerOpen) {
-    return (
-      <div className="pattern-picker-collapsed-rail">
-        <button
-          type="button"
-          className="pattern-picker-expand-btn"
-          onClick={() => setIsPickerOpen(true)}
-          title="Mostrar Paleta de Acordes, Batería y Audio"
-        >
-          <ChevronRight size={14} />
-          <span className="pattern-picker-vertical-label">PALETA</span>
-        </button>
-      </div>
-    );
-  }
+  // El panel se controla únicamente desde el botón en la toolbar (sin riel lateral redundante)
+  if (!isPickerOpen) return null;
 
   return (
-    <aside className="pattern-picker-sidebar" aria-label="Paleta de Acordes, Patrones de Batería y Clips de Audio">
-      {/* Pestañas superiores */}
-      <div className="pattern-picker-tabs">
+    <aside className="pattern-picker-sidebar" aria-label="Paleta de bloques 1:1">
+      {/* 1 sola barra limpia de 3 pestañas separadas */}
+      <div className="pattern-picker-tabs" role="tablist">
         <button
           type="button"
-          className={`pattern-picker-tab ${pickerTab === 'palette' ? 'active' : ''}`}
-          onClick={() => setPickerTab('palette')}
-          title="Acordes de la escala, Patrones de Batería y Pistas de Piano Roll"
+          role="tab"
+          aria-selected={pickerTab === 'chords'}
+          className={`pattern-picker-tab tab-chords ${pickerTab === 'chords' ? 'active' : ''}`}
+          onClick={() => setPickerTab('chords')}
         >
-          <LayoutGrid size={13} />
-          <span>PALETA</span>
+          ACORDES
         </button>
         <button
           type="button"
-          className={`pattern-picker-tab ${pickerTab === 'audio' ? 'active' : ''}`}
+          role="tab"
+          aria-selected={pickerTab === 'drums'}
+          className={`pattern-picker-tab tab-drums ${pickerTab === 'drums' ? 'active' : ''}`}
+          onClick={() => setPickerTab('drums')}
+        >
+          DRUMS
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pickerTab === 'audio'}
+          className={`pattern-picker-tab tab-audio ${pickerTab === 'audio' ? 'active' : ''}`}
           onClick={() => setPickerTab('audio')}
-          title="Clips de Audio cargados en el proyecto"
         >
-          <AudioWaveform size={13} />
-          <span>AUDIO</span>
-        </button>
-        <button
-          type="button"
-          className="pattern-picker-collapse-btn"
-          onClick={() => setIsPickerOpen(false)}
-          title="Contraer panel lateral"
-        >
-          <ChevronLeft size={13} />
+          AUDIO
         </button>
       </div>
 
-      {pickerTab === 'palette' ? (
-        <>
-          <div className="pattern-picker-filters">
-            <button
-              type="button"
-              className={`picker-filter-pill ${filter === 'all' ? 'active' : ''}`}
-              onClick={() => setFilter('all')}
-            >
-              TODOS
-            </button>
-            <button
-              type="button"
-              className={`picker-filter-pill ${filter === 'chords' ? 'active' : ''}`}
-              onClick={() => setFilter('chords')}
-            >
-              ACORDES
-            </button>
-            <button
-              type="button"
-              className={`picker-filter-pill ${filter === 'drums' ? 'active' : ''}`}
-              onClick={() => setFilter('drums')}
-            >
-              DRUMS
-            </button>
-          </div>
-
-          <div className="pattern-picker-hint">
-            Clic selecciona pincel · Arrastra o pinta directamente en su pista 1:1
-          </div>
-
-          <div className="pattern-picker-scroll">
-            {/* SECCIÓN 1: ACORDES DIATÓNICOS (1:1 con Chord Palette) */}
-            {(filter === 'all' || filter === 'chords') && (
-              <div className="picker-section">
-                <div className="picker-section-header">
-                  <div className="picker-section-title">
-                    <LayoutGrid size={11} style={{ color: '#60a5fa' }} />
-                    <span>ACORDES ({key} {scale})</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="picker-icon-btn"
-                    onClick={() => jumpToHarmonyEditor()}
-                    title="Abrir Chord Palette completa (Alt+1)"
-                  >
-                    <ExternalLink size={11} />
-                  </button>
-                </div>
-
-                <div className="picker-chord-grid">
-                  {diatonicChords.map((chord) => {
-                    const isSelected = selectedHarmonyBrushChord === chord;
-                    const degree = getChordRomanDegree(chord, key, scale);
-                    const role = getChordRole(chord, key, scale);
-                    return (
-                      <div
-                        key={chord}
-                        draggable
-                        onDragStart={(e) => {
-                          setSelectedHarmonyBrushChord(chord);
-                          setPlaylistTool('paint');
-                          e.dataTransfer.setData(CHORD_DRAG_MIME, chord);
-                          e.dataTransfer.effectAllowed = 'copy';
-                        }}
-                        onClick={() => handleSelectChordBrush(chord)}
-                        className={`picker-chord-chip ${isSelected ? 'selected' : ''}`}
-                        style={{ '--role-accent': `var(--role-${role})` } as React.CSSProperties}
-                        title={`${chord} (${degree}) — Clic: pincel y audición · Arrastrar: colocar en pista de Armonía`}
-                      >
-                        <span className="picker-chord-name">{chord}</span>
-                        <span className="picker-chord-deg">{degree}</span>
-                        <span className="picker-chord-bar" />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* SECCIÓN 2: DRUM MACHINE (1:1 con Drum Sequencer) */}
-            {(filter === 'all' || filter === 'drums') && (
-              <div className="picker-section">
-                <div className="picker-section-header">
-                  <div className="picker-section-title">
-                    <Grid3X3 size={11} style={{ color: '#2dd4bf' }} />
-                    <span>DRUM MACHINE</span>
-                  </div>
-                  <div className="picker-section-actions">
-                    <button
-                      type="button"
-                      className="picker-icon-btn"
-                      onClick={handleAddDrumPatternQuick}
-                      title="Añadir nuevo patrón de batería"
-                    >
-                      <Plus size={12} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="picker-cards-list">
-                  {visibleDrumPatterns.map((dp) => {
-                    const isSelected = currentDrumPatternEdit === dp.index;
-                    const isRenaming = renamingDrumIdx === dp.index;
-
-                    return (
-                      <div
-                        key={`drum_${dp.index}`}
-                        draggable={!isRenaming}
-                        onDragStart={(e) => {
-                          handleSelectDrumPattern(dp.index);
-                          e.dataTransfer.setData(DRUM_PATTERN_DRAG_MIME, String(dp.index));
-                          e.dataTransfer.effectAllowed = 'copy';
-                        }}
-                        onClick={() => handleSelectDrumPattern(dp.index)}
-                        onDoubleClick={() => jumpToDrumEditor(dp.index)}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setCtxMenu({
-                            x: e.clientX,
-                            y: e.clientY,
-                            patternIndex: dp.index
-                          });
-                        }}
-                        className={`picker-pattern-card ${isSelected ? 'selected' : ''}`}
-                        style={{ '--pattern-accent': dp.color } as React.CSSProperties}
-                        title={`${dp.name} (${dp.steps} pasos) — Clic: pincel · Arrastrar: colocar en pista de Batería · Doble clic: editar en Drum Sequencer`}
-                      >
-                        {isSelected && <span className="picker-selected-arrow" aria-hidden="true" />}
-                        <div className="picker-card-top">
-                          <Grid3X3 size={11} style={{ color: dp.color, flexShrink: 0 }} />
-                          {isRenaming ? (
-                            <input
-                              type="text"
-                              className="picker-rename-input"
-                              value={renameDraft}
-                              autoFocus
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) => setRenameDraft(e.target.value)}
-                              onBlur={() => {
-                                renameDrumPattern(dp.index, renameDraft);
-                                setRenamingDrumIdx(null);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  renameDrumPattern(dp.index, renameDraft);
-                                  setRenamingDrumIdx(null);
-                                } else if (e.key === 'Escape') {
-                                  setRenamingDrumIdx(null);
-                                }
-                              }}
-                            />
-                          ) : (
-                            <span className="picker-card-name">{dp.name}</span>
-                          )}
-                          <span className="picker-card-meta">
-                            {dp.clipCount > 0 ? `×${dp.clipCount}` : '1c'}
-                          </span>
-                          <button
-                            type="button"
-                            className="picker-card-edit-btn"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              jumpToDrumEditor(dp.index);
-                            }}
-                            title="Abrir en Drum Sequencer"
-                          >
-                            <ExternalLink size={10} />
-                          </button>
-                        </div>
-                        <div className="picker-card-preview">
-                          <PatternMiniPreview
-                            kind="drums"
-                            drumChannels={drumChannels}
-                            patternIndex={dp.index}
-                            patternSteps={dp.steps}
-                            beatsPerMeasure={beatsPerMeasure}
-                            durationBeats={beatsPerMeasure}
-                            color={dp.color}
-                            width={186}
-                            height={18}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {hiddenEmptyDrumCount > 0 && (
-                  <button
-                    type="button"
-                    className="picker-show-more-btn"
-                    onClick={() => setShowAllEmptyDrums(true)}
-                  >
-                    + Mostrar {hiddenEmptyDrumCount} patrones vacíos más
-                  </button>
-                )}
-                {showAllEmptyDrums && totalDrumPatterns > 1 && (
-                  <button
-                    type="button"
-                    className="picker-show-more-btn"
-                    onClick={() => setShowAllEmptyDrums(false)}
-                  >
-                    Ocultar patrones vacíos
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* SECCIÓN 3: ACCESO RÁPIDO A CANALES DE PIANO ROLL */}
-            {filter === 'all' && (
-              <div className="picker-section">
-                <div className="picker-section-header">
-                  <div className="picker-section-title">
-                    <Music size={11} style={{ color: '#a78bfa' }} />
-                    <span>PIANO ROLL</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="picker-mini-text-btn"
-                    onClick={() => addPianoRollTrack()}
-                    title="Crear una nueva pista de instrumento en Piano Roll y Tracks"
-                  >
-                    <Plus size={10} />
-                    <span>Pista</span>
-                  </button>
-                </div>
-
-                <div className="picker-melody-quick-list">
-                  {tracks.map((track) => {
-                    const inst = channels[track.channelId]?.instrument === 'piano' ? 'PIANO' : 'SYNTH';
-                    const count = track.notes?.length || 0;
-                    return (
-                      <button
-                        key={track.id}
-                        type="button"
-                        className="picker-melody-quick-row"
-                        onClick={() => jumpToMelodyEditor(track.id)}
-                        title={`Abrir ${track.name} en Piano Roll (${count} notas)`}
-                      >
-                        <span
-                          className="picker-melody-dot"
-                          style={{ backgroundColor: track.color || '#a78bfa' }}
-                        />
-                        <span className="picker-melody-name">{track.name}</span>
-                        <span className="picker-melody-inst">{inst}</span>
-                        <span className="picker-card-meta">{count}n</span>
-                        <ExternalLink size={10} style={{ color: '#ffd875', opacity: 0.75 }} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </>
-      ) : (
-        /* PESTAÑA DE AUDIO */
-        <div className="pattern-picker-scroll">
+      <div className="pattern-picker-scroll">
+        {/* PESTAÑA 1: ACORDES DIATÓNICOS */}
+        {pickerTab === 'chords' && (
           <div className="picker-section">
             <div className="picker-section-header">
-              <div className="picker-section-title">
-                <AudioWaveform size={11} style={{ color: '#e5a93c' }} />
-                <span>CLIPS DE AUDIO</span>
-              </div>
+              <span className="picker-section-title">
+                {key} {scale}
+              </span>
+            </div>
+
+            <div className="picker-chord-grid">
+              {diatonicChords.map((chord) => {
+                const isSelected = selectedHarmonyBrushChord === chord;
+                const degree = getChordRomanDegree(chord, key, scale);
+                const role = getChordRole(chord, key, scale);
+                return (
+                  <div
+                    key={chord}
+                    draggable
+                    onDragStart={(e) => {
+                      setSelectedHarmonyBrushChord(chord);
+                      setPlaylistTool('paint');
+                      e.dataTransfer.setData(CHORD_DRAG_MIME, chord);
+                      e.dataTransfer.effectAllowed = 'copy';
+                    }}
+                    onClick={() => handleSelectChordBrush(chord)}
+                    className={`picker-chord-chip ${isSelected ? 'selected' : ''}`}
+                    style={{ '--role-accent': `var(--role-${role})` } as React.CSSProperties}
+                    title={`${chord} (${degree}) · Clic selecciona pincel · Arrastrar a pista de Armonía`}
+                  >
+                    <span className="picker-chord-name">{chord}</span>
+                    <span className="picker-chord-deg">{degree}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* PESTAÑA 2: DRUMS */}
+        {pickerTab === 'drums' && (
+          <div className="picker-section">
+            <div className="picker-section-header">
+              <span className="picker-section-title">PATRONES</span>
               <button
                 type="button"
-                className="picker-mini-text-btn"
-                onClick={() => audioInputRef.current?.click()}
+                className="picker-icon-btn"
+                onClick={handleAddDrumPatternQuick}
+                title="Añadir patrón de batería"
               >
-                <Upload size={10} />
-                <span>Importar</span>
+                <Plus size={12} />
               </button>
-              <input
-                ref={audioInputRef}
-                type="file"
-                accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a"
-                multiple
-                style={{ display: 'none' }}
-                onChange={handleAudioImport}
-              />
+            </div>
+
+            <div className="picker-cards-list">
+              {visibleDrumPatterns.map((dp) => {
+                const isSelected = currentDrumPatternEdit === dp.index;
+                const isRenaming = renamingDrumIdx === dp.index;
+
+                return (
+                  <div
+                    key={`drum_${dp.index}`}
+                    draggable={!isRenaming}
+                    onDragStart={(e) => {
+                      handleSelectDrumPattern(dp.index);
+                      e.dataTransfer.setData(DRUM_PATTERN_DRAG_MIME, String(dp.index));
+                      e.dataTransfer.effectAllowed = 'copy';
+                    }}
+                    onClick={() => handleSelectDrumPattern(dp.index)}
+                    onDoubleClick={() => jumpToDrumEditor(dp.index)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setCtxMenu({ x: e.clientX, y: e.clientY, patternIndex: dp.index });
+                    }}
+                    className={`picker-pattern-card ${isSelected ? 'selected' : ''}`}
+                    style={{ '--pattern-accent': dp.color } as React.CSSProperties}
+                    title={`${dp.name} · Clic selecciona pincel · Arrastrar a Batería · Doble clic edita · Clic derecho opciones`}
+                  >
+                    <div className="picker-card-top">
+                      <span className="picker-pattern-dot" style={{ backgroundColor: dp.color }} />
+                      {isRenaming ? (
+                        <input
+                          type="text"
+                          className="picker-rename-input"
+                          value={renameDraft}
+                          autoFocus
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onBlur={() => {
+                            renameDrumPattern(dp.index, renameDraft);
+                            setRenamingDrumIdx(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              renameDrumPattern(dp.index, renameDraft);
+                              setRenamingDrumIdx(null);
+                            } else if (e.key === 'Escape') {
+                              setRenamingDrumIdx(null);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <span className="picker-card-name">{dp.name}</span>
+                      )}
+                    </div>
+                    <div className="picker-card-preview">
+                      <PatternMiniPreview
+                        kind="drums"
+                        drumChannels={drumChannels}
+                        patternIndex={dp.index}
+                        patternSteps={dp.steps}
+                        beatsPerMeasure={beatsPerMeasure}
+                        durationBeats={beatsPerMeasure}
+                        color={dp.color}
+                        width={162}
+                        height={15}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {hiddenEmptyDrumCount > 0 && (
+              <button
+                type="button"
+                className="picker-show-more-btn"
+                onClick={() => setShowAllEmptyDrums(true)}
+              >
+                + {hiddenEmptyDrumCount} vacíos
+              </button>
+            )}
+            {showAllEmptyDrums && totalDrumPatterns > 1 && (
+              <button
+                type="button"
+                className="picker-show-more-btn"
+                onClick={() => setShowAllEmptyDrums(false)}
+              >
+                Ocultar vacíos
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* PESTAÑA 3: AUDIO */}
+        {pickerTab === 'audio' && (
+          <div className="picker-section">
+            <div className="picker-section-header">
+              <span className="picker-section-title">FUENTES EN PROYECTO</span>
             </div>
 
             {uniqueAudioSources.length === 0 ? (
               <div className="picker-empty-audio">
-                Sin archivos de audio todavía. Arrastra un WAV/MP3 o graba con <strong>R</strong>.
+                Sin audio cargado. Arrastra un archivo al lienzo o graba con <strong>R</strong>.
               </div>
             ) : (
               <div className="picker-cards-list">
@@ -609,10 +424,10 @@ export const PatternPickerSidebar: React.FC = () => {
                     }}
                     className="picker-pattern-card"
                     style={{ '--pattern-accent': '#e5a93c' } as React.CSSProperties}
-                    title={`${src.name} (${src.durationSeconds.toFixed(1)}s) — Arrastra sobre un Audio Track`}
+                    title={`${src.name} (${src.durationSeconds.toFixed(1)}s) · Arrastrar a un carril de Audio`}
                   >
                     <div className="picker-card-top">
-                      <AudioWaveform size={11} style={{ color: '#e5a93c', flexShrink: 0 }} />
+                      <AudioWaveform size={11} style={{ color: '#e5a93c', flexShrink: 0, opacity: 0.85 }} />
                       <span className="picker-card-name">{src.name}</span>
                       <span className="picker-card-meta">{src.durationSeconds.toFixed(1)}s</span>
                     </div>
@@ -621,8 +436,8 @@ export const PatternPickerSidebar: React.FC = () => {
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Menú contextual de Patrón de Batería */}
       {ctxMenu && (

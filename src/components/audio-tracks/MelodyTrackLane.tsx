@@ -39,12 +39,14 @@ import { startPlaylistGroupDrag, snapPlaylistBeat } from './playlistGroupDrag';
 interface MelodyTrackHeaderProps {
   track: PianoRollTrack;
   canDelete: boolean;
+  compact?: boolean;
   onRequestDeleteTrack: (trackId: string, trackName: string) => void;
 }
 
 export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
   track,
   canDelete,
+  compact = false,
   onRequestDeleteTrack
 }) => {
   const {
@@ -76,7 +78,7 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
     selectedPlaylistTrack.kind === 'melody' && selectedPlaylistTrack.trackId === track.id;
   const isMuted = Boolean(channel?.muted);
   const isSolo = Boolean(channel?.solo);
-  const instLabel = channel?.instrument === 'piano' ? 'PIANO' : 'SYNTH';
+  const instLabel = channel?.instrument === 'piano' ? 'PNO' : 'SYN';
   const noteCount = track.notes?.length || 0;
   const accent = track.color || '#a78bfa';
 
@@ -104,7 +106,7 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
 
   return (
     <div
-      className={`audio-track-header midi-track-header melody-track-header ${isSelected ? 'selected' : ''} ${isMuted ? 'is-muted' : ''}`}
+      className={`audio-track-header midi-track-header melody-track-header ${isSelected ? 'selected' : ''} ${isMuted ? 'is-muted' : ''} ${compact ? 'compact' : ''}`}
       onClick={() => setSelectedPlaylistTrack({ kind: 'melody', trackId: track.id })}
       onDoubleClick={() => jumpToMelodyEditor(track.id)}
       style={{ '--channel-color': accent } as React.CSSProperties}
@@ -112,11 +114,11 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
     >
       <div className="audio-track-color-strip" style={{ backgroundColor: accent }} />
 
-      <div className="audio-track-title-strip midi-title-strip" onClick={(e) => e.stopPropagation()}>
+      <div className="midi-header-main" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           className="midi-track-type-pill clickable-pill"
-          style={{ borderColor: `${accent}77`, color: accent }}
+          style={{ borderColor: `${accent}44`, color: accent }}
           onClick={() => {
             if (channel?.instrument !== 'piano') {
               openSynthConfigForChannel(track.channelId);
@@ -126,8 +128,8 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
           }}
           title={
             channel?.instrument === 'piano'
-              ? 'Instrumento: Piano (Clic para abrir Piano Roll)'
-              : 'Instrumento: Sintetizador (Clic para configurar Synth)'
+              ? 'Instrumento: Piano · Clic para abrir Piano Roll'
+              : 'Instrumento: Sintetizador · Clic para configurar Synth'
           }
         >
           {instLabel}
@@ -139,48 +141,44 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
           onChange={(e) => setTrackName(e.target.value)}
           onBlur={handleNameBlur}
           onKeyDown={handleNameKeyDown}
-          title="Renombrar pista de Piano Roll"
+          title={track.name}
         />
-
-        <button
-          type="button"
-          className="tracks-open-editor-btn"
-          onClick={(e) => {
-            e.stopPropagation();
-            jumpToMelodyEditor(track.id);
-          }}
-          title={`Abrir ${track.name} en Piano Roll`}
-        >
-          <ExternalLink size={11} />
-        </button>
-
-        {canDelete && (
-          <button
-            type="button"
-            className="audio-track-delete-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (noteCount === 0) {
-                removePianoRollTrack(track.id);
-              } else {
-                onRequestDeleteTrack(track.id, track.name);
-              }
-            }}
-            title={`Eliminar pista ${track.name}`}
-          >
-            <Trash2 size={12} />
-          </button>
-        )}
       </div>
 
       <div className="midi-track-right-controls" onClick={(e) => e.stopPropagation()}>
-        {noteCount > 0 && (
-          <span className="midi-track-clip-count" title={`${noteCount} notas en Piano Roll`}>
-            {noteCount}
-          </span>
-        )}
+        <div className="midi-hover-actions">
+          <button
+            type="button"
+            className="tracks-open-editor-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              jumpToMelodyEditor(track.id);
+            }}
+            title={`Abrir ${track.name} en Piano Roll`}
+          >
+            <ExternalLink size={11} />
+          </button>
 
-        <div className="drum-mute-solo">
+          {canDelete && (
+            <button
+              type="button"
+              className="audio-track-delete-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (noteCount === 0) {
+                  removePianoRollTrack(track.id);
+                } else {
+                  onRequestDeleteTrack(track.id, track.name);
+                }
+              }}
+              title={`Eliminar pista ${track.name}`}
+            >
+              <Trash2 size={11} />
+            </button>
+          )}
+        </div>
+
+        <div className="tracks-ms-row">
           <button
             type="button"
             className={`ms-btn ${isMuted ? 'active-mute' : ''}`}
@@ -209,6 +207,7 @@ interface MelodyClipComponentProps {
   zoomLevel: number;
   beatsPerMeasure: number;
   isSelected: boolean;
+  compact: boolean;
 }
 
 const MelodyClipComponent: React.FC<MelodyClipComponentProps> = React.memo(({
@@ -216,7 +215,8 @@ const MelodyClipComponent: React.FC<MelodyClipComponentProps> = React.memo(({
   region,
   zoomLevel,
   beatsPerMeasure,
-  isSelected
+  isSelected,
+  compact
 }) => {
   const {
     snapGrid,
@@ -466,7 +466,7 @@ const MelodyClipComponent: React.FC<MelodyClipComponentProps> = React.memo(({
         style={{
           left: leftPx,
           width: widthPx,
-          borderColor: isSelected ? '#ffd875' : `${accent}88`,
+          borderColor: isSelected ? '#ffd875' : `${accent}52`,
           '--clip-accent': accent
         } as React.CSSProperties}
         onPointerDown={handleBodyPointerDown}
@@ -492,9 +492,9 @@ const MelodyClipComponent: React.FC<MelodyClipComponentProps> = React.memo(({
           title="Recortar inicio o extender hacia atrás (Alt para libre)"
         />
 
-        <div className="midi-clip-header" style={{ backgroundColor: `${accent}30` }}>
-          <span className="midi-clip-header-left">
-            <MidiKeysMiniIcon color={accent} size={11} />
+        <div className="midi-clip-header" style={{ backgroundColor: `${accent}1c` }}>
+          <span className="midi-clip-header-left midi-clip-sticky-label">
+            <MidiKeysMiniIcon color={accent} size={10} />
             <span className="midi-clip-title">{region.name || track.name}</span>
           </span>
           {widthPx > 60 && (
@@ -512,7 +512,7 @@ const MelodyClipComponent: React.FC<MelodyClipComponentProps> = React.memo(({
             loopLengthBeats={region.loopLengthBeats}
             color={accent}
             width={Math.max(12, widthPx - 2)}
-            height={36}
+            height={compact ? 22 : 36}
             showLoopMarkers
           />
         </div>
@@ -616,12 +616,14 @@ interface MelodyTrackLaneProps {
   track: PianoRollTrack;
   zoomLevel: number;
   totalWidth: number;
+  compact?: boolean;
 }
 
 export const MelodyTrackLane: React.FC<MelodyTrackLaneProps> = ({
   track,
   zoomLevel,
-  totalWidth
+  totalWidth,
+  compact = false
 }) => {
   const {
     channel,
@@ -678,26 +680,27 @@ export const MelodyTrackLane: React.FC<MelodyTrackLaneProps> = ({
   };
 
   const barPx = zoomLevel * beatsPerMeasure;
+  const phrasePx = barPx * 8;
 
   return (
     <div
-      className={`audio-track-lane midi-track-lane melody-track-lane ${isMuted ? 'lane-muted' : ''} ${
+      className={`audio-track-lane midi-track-lane melody-track-lane ${isMuted ? 'lane-muted' : ''} ${compact ? 'compact' : ''} ${
         playlistTool === 'slice' ? 'slice-cursor' : ''
       }`}
       data-melody-track-id={track.id}
       style={{
         width: totalWidth,
         minWidth: totalWidth,
-        backgroundSize: `${barPx}px 100%, ${zoomLevel}px 100%`,
+        backgroundSize: `${barPx}px 100%, ${zoomLevel}px 100%, ${phrasePx}px 100%`,
         backgroundImage:
-          'linear-gradient(to right, rgba(167, 139, 250, 0.2) 1px, transparent 1px), linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px)'
+          'linear-gradient(to right, rgba(255, 255, 255, 0.09) 1px, transparent 1px), linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px), linear-gradient(to right, rgba(255, 255, 255, 0.016) 50%, transparent 50%)'
       }}
       onClick={handleLaneClick}
       onDoubleClick={handleLaneDoubleClick}
     >
       {regions.length === 0 && (
         <div className="tracks-empty-lane-hint">
-          Sin notas en {track.name} · Doble clic para escribir en Piano Roll
+          Vacía · Doble clic para abrir Piano Roll
         </div>
       )}
 
@@ -709,6 +712,7 @@ export const MelodyTrackLane: React.FC<MelodyTrackLaneProps> = ({
           zoomLevel={zoomLevel}
           beatsPerMeasure={beatsPerMeasure}
           isSelected={selectedIdsForTrack.has(region.id)}
+          compact={compact}
         />
       ))}
     </div>

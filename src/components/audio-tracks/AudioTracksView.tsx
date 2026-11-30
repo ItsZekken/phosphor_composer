@@ -7,7 +7,7 @@
 
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import './audioTracks.css';
-import { AudioWaveform, Upload, Mic, Plus } from 'lucide-react';
+import { AudioWaveform, Upload, Mic, Plus, ChevronDown, ChevronRight } from 'lucide-react';
 import { useSongStore } from '../../store/songStore';
 import { toneEngine } from '../../audio/toneEngine';
 import { AudioTracksToolbar } from './AudioTracksToolbar';
@@ -84,6 +84,7 @@ export const AudioTracksView: React.FC = () => {
   const clearClipSelection = useSongStore((state) => state.clearClipSelection);
   const selectClips = useSongStore((state) => state.selectClips);
   const setAudioToolMode = useSongStore((state) => state.setAudioToolMode);
+  const setAudioAutoFollow = useSongStore((state) => state.setAudioAutoFollow);
   const setAudioTimelineViewport = useSongStore((state) => state.setAudioTimelineViewport);
   const startAudioRecording = useSongStore((state) => state.startAudioRecording);
   const addAudioTrack = useSongStore((state) => state.addAudioTrack);
@@ -105,9 +106,24 @@ export const AudioTracksView: React.FC = () => {
   const emptyFileInputRef = useRef<HTMLInputElement | null>(null);
   const isSyncingScrollRef = useRef(false);
   const marqueeDidDragRef = useRef(false);
+  const followYieldedRef = useRef(false);
+  const isProgrammaticScrollRef = useRef(false);
+  const lastAutoScrollLeftRef = useRef<number | null>(null);
 
   const [dragOver, setDragOver] = useState(false);
   const [marquee, setMarquee] = useState<MarqueeRect | null>(null);
+  const [isFollowYielded, setIsFollowYielded] = useState(false);
+  const [collapsedSections, setCollapsedSections] = useState<{
+    harmony: boolean;
+    melody: boolean;
+    drums: boolean;
+    audio: boolean;
+  }>({
+    harmony: false,
+    melody: false,
+    drums: false,
+    audio: false
+  });
   const [trackPendingDelete, setTrackPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [drumLanePendingDelete, setDrumLanePendingDelete] = useState<{
     laneIndex: number;
@@ -215,17 +231,90 @@ export const AudioTracksView: React.FC = () => {
     });
   }, [setAudioTimelineViewport]);
 
-  // 1. Sincronización bidireccional del scroll vertical
+  const toggleSectionCollapsed = useCallback(
+    (section: 'harmony' | 'melody' | 'drums' | 'audio') => {
+      setCollapsedSections((prev) => ({ ...prev, [section]: !prev[section] }));
+    },
+    []
+  );
+
+  // Cede temporalmente el Auto-Follow ante cualquier scroll horizontal iniciado por el usuario
+  const yieldAutoFollow = useCallback(() => {
+    const state = useSongStore.getState();
+    if (!state.isPlaying || !state.audioAutoFollow) return;
+    if (!followYieldedRef.current) {
+      followYieldedRef.current = true;
+      setIsFollowYielded(true);
+    }
+  }, []);
+
+  // Re-centra inmediatamente el viewport sobre el cabezal activo
+  const centerPlayheadNow = useCallback(() => {
+    const vp = timelineViewportRef.current;
+    if (!vp) return;
+    const state = useSongStore.getState();
+    const beat = state.isPlaying ? toneEngine.getLiveBeat() : state.currentBeat || 0;
+    const x = beat * zoomLevel;
+    const targetLeft = Math.max(0, x - vp.clientWidth * 0.28);
+    isProgrammaticScrollRef.current = true;
+    lastAutoScrollLeftRef.current = targetLeft;
+    vp.scrollLeft = targetLeft;
+    requestAnimationFrame(() => {
+      isProgrammaticScrollRef.current = false;
+    });
+  }, [zoomLevel]);
+
+  // Botón Follow / Tecla F: si estaba cedido, re-engancha y centra; si no, alterna el botón
+  const handleAutoFollowClick = useCallback(() => {
+    const state = useSongStore.getState();
+    if (state.audioAutoFollow && followYieldedRef.current) {
+      followYieldedRef.current = false;
+      setIsFollowYielded(false);
+      centerPlayheadNow();
+      return;
+    }
+    const next = !state.audioAutoFollow;
+    setAudioAutoFollow(next);
+    followYieldedRef.current = false;
+    setIsFollowYielded(false);
+    if (next) {
+      centerPlayheadNow();
+    }
+  }, [centerPlayheadNow, setAudioAutoFollow]);
+
+  // Al pausar/detener, limpiar la cesión temporal para que al volver a reproducir se reactive el seguimiento
+  useEffect(() => {
+    if (!isPlaying && followYieldedRef.current) {
+      followYieldedRef.current = false;
+      setIsFollowYielded(false);
+    }
+  }, [isPlaying]);
+
+  // 1. Sincronización bidireccional del scroll vertical + detección de scroll horizontal manual en scrollbar
   const handleTimelineScroll = useCallback(() => {
+    const vp = timelineViewportRef.current;
+    if (vp && !isProgrammaticScrollRef.current) {
+      const state = useSongStore.getState();
+      if (
+        state.isPlaying &&
+        state.audioAutoFollow &&
+        !followYieldedRef.current &&
+        lastAutoScrollLeftRef.current !== null &&
+        Math.abs(vp.scrollLeft - lastAutoScrollLeftRef.current) > 4
+      ) {
+        yieldAutoFollow();
+      }
+    }
+
     if (isSyncingScrollRef.current) return;
-    if (!timelineViewportRef.current || !headersListRef.current) return;
+    if (!vp || !headersListRef.current) return;
 
     isSyncingScrollRef.current = true;
-    headersListRef.current.scrollTop = timelineViewportRef.current.scrollTop;
+    headersListRef.current.scrollTop = vp.scrollTop;
     requestAnimationFrame(() => {
       isSyncingScrollRef.current = false;
     });
-  }, []);
+  }, [yieldAutoFollow]);
 
   const handleHeadersScroll = useCallback(() => {
     if (isSyncingScrollRef.current) return;
@@ -238,20 +327,35 @@ export const AudioTracksView: React.FC = () => {
     });
   }, []);
 
-  // 2. Auto-Follow del cabezal durante la reproducción
+  // 2. Smart Auto-Follow del cabezal durante la reproducción (cede si el usuario hace scroll manual)
   useEffect(() => {
-    if (!isPlaying || !audioAutoFollow) return;
+    const vp = timelineViewportRef.current;
+    if (!isPlaying || !audioAutoFollow) {
+      lastAutoScrollLeftRef.current = null;
+      return;
+    }
+    if (vp) {
+      lastAutoScrollLeftRef.current = vp.scrollLeft;
+    }
     let rafId = 0;
 
     const tick = () => {
-      const vp = timelineViewportRef.current;
-      if (vp) {
+      const viewport = timelineViewportRef.current;
+      if (viewport && !followYieldedRef.current) {
         const beat = toneEngine.getLiveBeat();
         const x = beat * zoomLevel;
-        const left = vp.scrollLeft;
-        const right = left + vp.clientWidth;
-        if (x > right - vp.clientWidth * 0.14 || x < left) {
-          vp.scrollLeft = Math.max(0, x - vp.clientWidth * 0.22);
+        const left = viewport.scrollLeft;
+        const right = left + viewport.clientWidth;
+        if (x > right - viewport.clientWidth * 0.16 || x < left) {
+          const nextLeft = Math.max(0, x - viewport.clientWidth * 0.22);
+          isProgrammaticScrollRef.current = true;
+          lastAutoScrollLeftRef.current = nextLeft;
+          viewport.scrollLeft = nextLeft;
+          requestAnimationFrame(() => {
+            isProgrammaticScrollRef.current = false;
+          });
+        } else {
+          lastAutoScrollLeftRef.current = viewport.scrollLeft;
         }
       }
       rafId = requestAnimationFrame(tick);
@@ -281,6 +385,13 @@ export const AudioTracksView: React.FC = () => {
       if (isCtrlOrCmd && e.key === '0') {
         e.preventDefault();
         handleZoomToFit();
+        return;
+      }
+
+      // F: Re-enganchar / alternar Smart Auto-Follow
+      if (keyLower === 'f' && !isCtrlOrCmd && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        handleAutoFollowClick();
         return;
       }
 
@@ -1048,7 +1159,8 @@ export const AudioTracksView: React.FC = () => {
     selectClips,
     setAudioToolMode,
     setPlaylistTool,
-    handleZoomToFit
+    handleZoomToFit,
+    handleAutoFollowClick
   ]);
 
   // 4. Navegación unificada: Ctrl/Alt+Rueda Zoom al cursor, Shift+Rueda scroll, Middle-click pan
@@ -1063,7 +1175,8 @@ export const AudioTracksView: React.FC = () => {
     }, [setAudioTimelineViewport]),
     onScrollChange: useCallback((nextLeft: number) => {
       setAudioTimelineViewport({ scrollLeft: nextLeft });
-    }, [setAudioTimelineViewport])
+    }, [setAudioTimelineViewport]),
+    onUserHorizontalScroll: yieldAutoFollow
   });
 
   // 5. Selección por lazo (Marquee): en PAT sobre Audio; en SONG unificada sobre las 4 capas
@@ -1317,33 +1430,33 @@ export const AudioTracksView: React.FC = () => {
     }
   };
 
-  const totalSongTracksCount = 1 + tracks.length + effectiveDrumLaneCount + audioTracks.length;
-
   return (
     <div
-      className={`audio-tracks-container ${dragOver ? 'drag-over' : ''}`}
+      className={`audio-tracks-container ${isSongMode ? 'is-song-mode' : 'is-pat-mode'} ${dragOver ? 'drag-over' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {/* Barra superior de herramientas (con switch PAT | SONG) */}
-      <AudioTracksToolbar onZoomToFit={handleZoomToFit} />
+      {/* Barra superior de herramientas (con switch PAT | SONG y Smart Auto-Follow) */}
+      <AudioTracksToolbar
+        onZoomToFit={handleZoomToFit}
+        isFollowYielded={isFollowYielded}
+        onAutoFollowClick={handleAutoFollowClick}
+      />
 
       {/* Barra contextual DAW de inspección de clip de audio (disponible tanto en PAT como en SONG) */}
       <AudioClipInspectorBar />
 
       {/* Espacio de trabajo de pistas */}
       <div className="audio-workspace">
-        {/* Panel lateral de bloques/patrones 1:1 (solo en modo SONG; colapsado por defecto) */}
+        {/* Paleta lateral de 3 pestañas (solo en modo SONG cuando el usuario la abre) */}
         {isSongMode && <PatternPickerSidebar />}
 
         {/* Columna Izquierda: Cabeceras de Pistas fijas con scroll sincronizado */}
         <div className="audio-headers-column">
           <div className="audio-headers-top-spacer">
-            <span>{isSongMode ? 'ARREGLO 1:1' : 'PISTAS / MEZCLA'}</span>
-            <span className="audio-headers-count">
-              {isSongMode ? totalSongTracksCount : audioTracks.length}
-            </span>
+            <span>{isSongMode ? 'PISTAS 1:1' : 'PISTAS / MEZCLA'}</span>
+            {!isSongMode && <span className="audio-headers-count">{audioTracks.length}</span>}
           </div>
           <div
             ref={headersListRef}
@@ -1352,70 +1465,112 @@ export const AudioTracksView: React.FC = () => {
           >
             {isSongMode && (
               <>
-                {/* 1. ARMONÍA (1:1 Chord Palette) */}
-                <div className="tracks-section-bar harmony-section-bar">
-                  <span>ARMONÍA</span>
+                {/* 1. ARMONÍA (colapsable) */}
+                <div
+                  className="tracks-section-bar harmony-section-bar"
+                  onClick={() => toggleSectionCollapsed('harmony')}
+                  title={collapsedSections.harmony ? 'Expandir Armonía' : 'Colapsar Armonía'}
+                >
+                  <span className="tracks-section-label">
+                    {collapsedSections.harmony ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
+                    <span>ARMONÍA</span>
+                  </span>
                 </div>
-                <HarmonyTrackHeader />
+                {!collapsedSections.harmony && <HarmonyTrackHeader compact={audioTrackCompact} />}
 
-                {/* 2. PIANO ROLL / MELODÍAS */}
-                <div className="tracks-section-bar melody-section-bar">
-                  <span>PIANO ROLL ({tracks.length})</span>
+                {/* 2. PIANO ROLL / MELODÍAS (colapsable) */}
+                <div
+                  className="tracks-section-bar melody-section-bar"
+                  onClick={() => toggleSectionCollapsed('melody')}
+                  title={collapsedSections.melody ? 'Expandir Piano Roll' : 'Colapsar Piano Roll'}
+                >
+                  <span className="tracks-section-label">
+                    {collapsedSections.melody ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
+                    <span>PIANO ROLL</span>
+                  </span>
                   <button
                     type="button"
                     className="tracks-section-add-btn"
-                    onClick={() => addPianoRollTrack()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (collapsedSections.melody) toggleSectionCollapsed('melody');
+                      addPianoRollTrack();
+                    }}
                     title="Añadir nueva pista de Piano Roll"
                   >
                     <Plus size={11} />
                   </button>
                 </div>
-                {tracks.map((track) => (
-                  <MelodyTrackHeader
-                    key={track.id}
-                    track={track}
-                    canDelete={tracks.length > 1}
-                    onRequestDeleteTrack={(id, name) => setTrackPendingDelete({ id, name })}
-                  />
-                ))}
+                {!collapsedSections.melody &&
+                  tracks.map((track) => (
+                    <MelodyTrackHeader
+                      key={track.id}
+                      track={track}
+                      canDelete={tracks.length > 1}
+                      compact={audioTrackCompact}
+                      onRequestDeleteTrack={(id, name) => setTrackPendingDelete({ id, name })}
+                    />
+                  ))}
 
-                {/* 3. BATERÍA (1:1 Drum Sequencer Multi-Lane) */}
-                <div className="tracks-section-bar drum-section-bar">
-                  <span>
-                    BATERÍA{effectiveDrumLaneCount > 1 ? ` (${effectiveDrumLaneCount})` : ''}
+                {/* 3. BATERÍA (colapsable) */}
+                <div
+                  className="tracks-section-bar drum-section-bar"
+                  onClick={() => toggleSectionCollapsed('drums')}
+                  title={collapsedSections.drums ? 'Expandir Batería' : 'Colapsar Batería'}
+                >
+                  <span className="tracks-section-label">
+                    {collapsedSections.drums ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
+                    <span>BATERÍA</span>
                   </span>
                   <button
                     type="button"
                     className="tracks-section-add-btn"
                     disabled={effectiveDrumLaneCount >= MAX_DRUM_LANES}
-                    onClick={() => addDrumLane()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (collapsedSections.drums) toggleSectionCollapsed('drums');
+                      addDrumLane();
+                    }}
                     title={
                       effectiveDrumLaneCount >= MAX_DRUM_LANES
                         ? `Máximo ${MAX_DRUM_LANES} capas de batería`
-                        : 'Añadir capa de batería en paralelo (1:1 con Drum Sequencer)'
+                        : 'Añadir capa de batería en paralelo'
                     }
                   >
                     <Plus size={11} />
                   </button>
                 </div>
-                {Array.from({ length: effectiveDrumLaneCount }).map((_, laneIdx) => (
-                  <DrumTrackHeader
-                    key={`drum_hdr_${laneIdx}`}
-                    laneIndex={laneIdx}
-                    laneCount={effectiveDrumLaneCount}
-                    onRequestDeleteLane={(idx, clipCount) =>
-                      setDrumLanePendingDelete({ laneIndex: idx, clipCount })
-                    }
-                  />
-                ))}
+                {!collapsedSections.drums &&
+                  Array.from({ length: effectiveDrumLaneCount }).map((_, laneIdx) => (
+                    <DrumTrackHeader
+                      key={`drum_hdr_${laneIdx}`}
+                      laneIndex={laneIdx}
+                      laneCount={effectiveDrumLaneCount}
+                      compact={audioTrackCompact}
+                      onRequestDeleteLane={(idx, clipCount) =>
+                        setDrumLanePendingDelete({ laneIndex: idx, clipCount })
+                      }
+                    />
+                  ))}
 
-                {/* 4. AUDIO MULTITRACK */}
-                <div className="tracks-section-bar audio-section-bar">
-                  <span>AUDIO ({audioTracks.length})</span>
+                {/* 4. AUDIO MULTITRACK (colapsable) */}
+                <div
+                  className="tracks-section-bar audio-section-bar"
+                  onClick={() => toggleSectionCollapsed('audio')}
+                  title={collapsedSections.audio ? 'Expandir Audio' : 'Colapsar Audio'}
+                >
+                  <span className="tracks-section-label">
+                    {collapsedSections.audio ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
+                    <span>AUDIO</span>
+                  </span>
                   <button
                     type="button"
                     className="tracks-section-add-btn"
-                    onClick={() => addAudioTrack()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (collapsedSections.audio) toggleSectionCollapsed('audio');
+                      addAudioTrack();
+                    }}
                     title="Añadir nueva pista de audio"
                   >
                     <Plus size={11} />
@@ -1424,15 +1579,16 @@ export const AudioTracksView: React.FC = () => {
               </>
             )}
 
-            {audioTracks.map((track) => (
-              <AudioTrackHeader
-                key={track.id}
-                track={track}
-                clipCount={audioClips.filter((c) => c.trackId === track.id).length}
-                compact={audioTrackCompact}
-                liveRms={track.isArmed ? recordingRms : 0}
-              />
-            ))}
+            {(!isSongMode || !collapsedSections.audio) &&
+              audioTracks.map((track) => (
+                <AudioTrackHeader
+                  key={track.id}
+                  track={track}
+                  clipCount={audioClips.filter((c) => c.trackId === track.id).length}
+                  compact={audioTrackCompact}
+                  liveRms={track.isArmed ? recordingRms : 0}
+                />
+              ))}
           </div>
         </div>
 
@@ -1465,35 +1621,45 @@ export const AudioTracksView: React.FC = () => {
                       className="tracks-lane-section-spacer harmony-spacer"
                       style={{ width: totalTimelineWidth }}
                     />
-                    <HarmonyTrackLane zoomLevel={zoomLevel} totalWidth={totalTimelineWidth} />
+                    {!collapsedSections.harmony && (
+                      <HarmonyTrackLane
+                        zoomLevel={zoomLevel}
+                        totalWidth={totalTimelineWidth}
+                        compact={audioTrackCompact}
+                      />
+                    )}
 
                     {/* 2. Separador + Carriles PIANO ROLL */}
                     <div
                       className="tracks-lane-section-spacer melody-spacer"
                       style={{ width: totalTimelineWidth }}
                     />
-                    {tracks.map((track) => (
-                      <MelodyTrackLane
-                        key={track.id}
-                        track={track}
-                        zoomLevel={zoomLevel}
-                        totalWidth={totalTimelineWidth}
-                      />
-                    ))}
+                    {!collapsedSections.melody &&
+                      tracks.map((track) => (
+                        <MelodyTrackLane
+                          key={track.id}
+                          track={track}
+                          zoomLevel={zoomLevel}
+                          totalWidth={totalTimelineWidth}
+                          compact={audioTrackCompact}
+                        />
+                      ))}
 
                     {/* 3. Separador + Carriles BATERÍA */}
                     <div
                       className="tracks-lane-section-spacer drum-spacer"
                       style={{ width: totalTimelineWidth }}
                     />
-                    {Array.from({ length: effectiveDrumLaneCount }).map((_, laneIdx) => (
-                      <DrumTrackLane
-                        key={`drum_lane_${laneIdx}`}
-                        laneIndex={laneIdx}
-                        zoomLevel={zoomLevel}
-                        totalWidth={totalTimelineWidth}
-                      />
-                    ))}
+                    {!collapsedSections.drums &&
+                      Array.from({ length: effectiveDrumLaneCount }).map((_, laneIdx) => (
+                        <DrumTrackLane
+                          key={`drum_lane_${laneIdx}`}
+                          laneIndex={laneIdx}
+                          zoomLevel={zoomLevel}
+                          totalWidth={totalTimelineWidth}
+                          compact={audioTrackCompact}
+                        />
+                      ))}
 
                     {/* 4. Separador AUDIO MULTITRACK */}
                     <div
@@ -1503,21 +1669,22 @@ export const AudioTracksView: React.FC = () => {
                   </>
                 )}
 
-                {audioTracks.map((track) => {
-                  const trackClips = audioClips.filter((c) => c.trackId === track.id);
-                  return (
-                    <AudioTrackLane
-                      key={track.id}
-                      track={track}
-                      clips={trackClips}
-                      zoomLevel={zoomLevel}
-                      beatsPerMeasure={beatsPerMeasure}
-                      totalWidth={totalTimelineWidth}
-                      compact={audioTrackCompact}
-                      onEmptyLaneClick={handleEmptyLaneClick}
-                    />
-                  );
-                })}
+                {(!isSongMode || !collapsedSections.audio) &&
+                  audioTracks.map((track) => {
+                    const trackClips = audioClips.filter((c) => c.trackId === track.id);
+                    return (
+                      <AudioTrackLane
+                        key={track.id}
+                        track={track}
+                        clips={trackClips}
+                        zoomLevel={zoomLevel}
+                        beatsPerMeasure={beatsPerMeasure}
+                        totalWidth={totalTimelineWidth}
+                        compact={audioTrackCompact}
+                        onEmptyLaneClick={handleEmptyLaneClick}
+                      />
+                    );
+                  })}
 
                 {marquee && (
                   <div

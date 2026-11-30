@@ -34,7 +34,7 @@ export interface PlaylistState {
   tracksViewMode: TracksViewMode;
   playlistTool: PlaylistTool;
   isPickerOpen: boolean;
-  pickerTab: 'palette' | 'audio';
+  pickerTab: 'chords' | 'drums' | 'audio';
   selectedPlaylistTrack: PlaylistTrackSelection;
   selectedHarmonyBrushChord: string;
   selectedMelodyRegionRefs: SelectedMelodyRegionRef[];
@@ -46,7 +46,7 @@ export interface PlaylistActions {
   setTracksViewMode: (mode: TracksViewMode) => void;
   setPlaylistTool: (tool: PlaylistTool) => void;
   setIsPickerOpen: (open: boolean) => void;
-  setPickerTab: (tab: 'palette' | 'audio') => void;
+  setPickerTab: (tab: 'chords' | 'drums' | 'audio') => void;
   setSelectedPlaylistTrack: (sel: PlaylistTrackSelection) => void;
   setSelectedHarmonyBrushChord: (chord: string) => void;
   selectMelodyRegion: (trackId: string, regionId: string, multi?: boolean) => void;
@@ -68,7 +68,7 @@ export const initialPlaylistState: PlaylistState = {
   tracksViewMode: 'pat',
   playlistTool: 'select',
   isPickerOpen: false,
-  pickerTab: 'palette',
+  pickerTab: 'chords',
   selectedPlaylistTrack: { kind: 'harmony' },
   selectedHarmonyBrushChord: 'C',
   selectedMelodyRegionRefs: [],

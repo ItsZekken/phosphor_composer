@@ -36,6 +36,7 @@ import {
 const FIT_BAR_OPTIONS = [1, 2, 4, 8, 16];
 
 export const AudioClipInspectorBar: React.FC = () => {
+  const tracksViewMode = useSongStore((s) => s.tracksViewMode);
   const audioClips = useSongStore((s) => s.audioClips);
   const audioTracks = useSongStore((s) => s.audioTracks);
   const selectedClipIds = useSongStore((s) => s.selectedClipIds);
@@ -94,6 +95,8 @@ export const AudioClipInspectorBar: React.FC = () => {
   if (audioClips.length === 0) return null;
 
   if (!selectedClip) {
+    // En modo SONG 1:1 mantenemos el timeline limpio: el inspector aparece solo al seleccionar un clip de audio
+    if (tracksViewMode === 'song') return null;
     return (
       <div className="audio-clip-inspector empty">
         <div className="inspector-idle-hint">

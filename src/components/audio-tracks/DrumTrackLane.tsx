@@ -41,12 +41,14 @@ const DRUM_ACCENT = '#2dd4bf';
 interface DrumTrackHeaderProps {
   laneIndex: number;
   laneCount: number;
+  compact?: boolean;
   onRequestDeleteLane?: (laneIndex: number, clipCount: number) => void;
 }
 
 export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
   laneIndex,
   laneCount,
+  compact = false,
   onRequestDeleteLane
 }) => {
   const {
@@ -106,7 +108,7 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
 
   return (
     <div
-      className={`audio-track-header midi-track-header drum-track-header ${isSelected ? 'selected' : ''} ${isEffectivelyMuted ? 'is-muted' : ''}`}
+      className={`audio-track-header midi-track-header drum-track-header ${isSelected ? 'selected' : ''} ${isEffectivelyMuted ? 'is-muted' : ''} ${compact ? 'compact' : ''}`}
       onClick={() => setSelectedPlaylistTrack({ kind: 'drums', laneIndex })}
       onDoubleClick={() => jumpToDrumEditor(currentDrumPatternEdit)}
       style={{ '--channel-color': DRUM_ACCENT } as React.CSSProperties}
@@ -114,12 +116,14 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
     >
       <div className="audio-track-color-strip" style={{ backgroundColor: DRUM_ACCENT }} />
 
-      <div className="audio-track-title-strip midi-title-strip" onClick={(e) => e.stopPropagation()}>
-        <span className="midi-track-type-pill" style={{ borderColor: `${DRUM_ACCENT}77`, color: DRUM_ACCENT }}>
-          {laneIndex === 0 ? 'DRUMS' : `C${laneIndex + 1}`}
-        </span>
+      <div className="midi-header-main" onClick={(e) => e.stopPropagation()}>
+        {isMultiLane && (
+          <span className="midi-track-type-pill" style={{ borderColor: `${DRUM_ACCENT}44`, color: DRUM_ACCENT }}>
+            C{laneIndex + 1}
+          </span>
+        )}
         <span className="tracks-fixed-name" onDoubleClick={() => jumpToDrumEditor(currentDrumPatternEdit)}>
-          {displayName}
+          {isMultiLane ? baseName : displayName}
         </span>
         {isMultiLane && isBusMuted && laneIndex === 0 && (
           <button
@@ -142,47 +146,41 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
             <span>P{currentDrumPatternEdit + 1}</span>
           </button>
         )}
-        <button
-          type="button"
-          className="tracks-open-editor-btn"
-          onClick={(e) => {
-            e.stopPropagation();
-            jumpToDrumEditor(currentDrumPatternEdit);
-          }}
-          title="Abrir en Drum Sequencer (Alt+3)"
-        >
-          <ExternalLink size={11} />
-        </button>
-        {isMultiLane && (
-          <button
-            type="button"
-            className="audio-track-delete-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (laneClipCount > 0 && onRequestDeleteLane) {
-                onRequestDeleteLane(laneIndex, laneClipCount);
-              } else {
-                removeDrumLane(laneIndex);
-              }
-            }}
-            title={`Eliminar capa de batería C${laneIndex + 1}`}
-          >
-            <Trash2 size={11} />
-          </button>
-        )}
       </div>
 
       <div className="midi-track-right-controls" onClick={(e) => e.stopPropagation()}>
-        {laneClipCount > 0 && (
-          <span
-            className="midi-track-clip-count"
-            title={`${laneClipCount} clips en ${displayName}`}
+        <div className="midi-hover-actions">
+          <button
+            type="button"
+            className="tracks-open-editor-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              jumpToDrumEditor(currentDrumPatternEdit);
+            }}
+            title="Abrir en Drum Sequencer (Alt+3)"
           >
-            {laneClipCount}
-          </span>
-        )}
+            <ExternalLink size={11} />
+          </button>
+          {isMultiLane && (
+            <button
+              type="button"
+              className="audio-track-delete-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (laneClipCount > 0 && onRequestDeleteLane) {
+                  onRequestDeleteLane(laneIndex, laneClipCount);
+                } else {
+                  removeDrumLane(laneIndex);
+                }
+              }}
+              title={`Eliminar capa de batería C${laneIndex + 1}`}
+            >
+              <Trash2 size={11} />
+            </button>
+          )}
+        </div>
 
-        <div className="drum-mute-solo">
+        <div className="tracks-ms-row">
           <button
             type="button"
             className={`ms-btn ${(isMultiLane ? isLaneMuted : isBusMuted) ? 'active-mute' : ''}`}
@@ -219,6 +217,7 @@ interface DrumClipComponentProps {
   beatsPerMeasure: number;
   isSelected: boolean;
   isPlayingClip: boolean;
+  compact: boolean;
 }
 
 const DrumClipComponent: React.FC<DrumClipComponentProps> = React.memo(({
@@ -226,7 +225,8 @@ const DrumClipComponent: React.FC<DrumClipComponentProps> = React.memo(({
   zoomLevel,
   beatsPerMeasure,
   isSelected,
-  isPlayingClip
+  isPlayingClip,
+  compact
 }) => {
   const {
     snapGrid,
@@ -474,8 +474,8 @@ const DrumClipComponent: React.FC<DrumClipComponentProps> = React.memo(({
           title="Recortar inicio (Alt para libre)"
         />
 
-        <div className="midi-clip-header" style={{ backgroundColor: `${color}30` }}>
-          <span className="midi-clip-header-left">
+        <div className="midi-clip-header" style={{ backgroundColor: `${color}1c` }}>
+          <span className="midi-clip-header-left midi-clip-sticky-label">
             <Grid3X3 size={10} style={{ color, flexShrink: 0 }} />
             <span className="midi-clip-title">{title}</span>
           </span>
@@ -495,7 +495,7 @@ const DrumClipComponent: React.FC<DrumClipComponentProps> = React.memo(({
             offsetBeats={phaseOffsetBeats}
             color={color}
             width={Math.max(12, widthPx - 2)}
-            height={36}
+            height={compact ? 22 : 36}
             showLoopMarkers
           />
         </div>
@@ -620,12 +620,14 @@ interface DrumTrackLaneProps {
   laneIndex: number;
   zoomLevel: number;
   totalWidth: number;
+  compact?: boolean;
 }
 
 export const DrumTrackLane: React.FC<DrumTrackLaneProps> = ({
   laneIndex,
   zoomLevel,
-  totalWidth
+  totalWidth,
+  compact = false
 }) => {
   const {
     patternChain,
@@ -826,10 +828,11 @@ export const DrumTrackLane: React.FC<DrumTrackLaneProps> = ({
   const brushColor = getDrumPatternColor(currentDrumPatternEdit);
   const brushLabel = getDrumPatternName(currentDrumPatternEdit, drumPatternNames);
   const barPx = zoomLevel * beatsPerMeasure;
+  const phrasePx = barPx * 8;
 
   return (
     <div
-      className={`audio-track-lane midi-track-lane drum-track-lane ${isMuted ? 'lane-muted' : ''} ${
+      className={`audio-track-lane midi-track-lane drum-track-lane ${isMuted ? 'lane-muted' : ''} ${compact ? 'compact' : ''} ${
         isPatternRepeatOn ? 'lane-bypassed' : ''
       } ${playlistTool === 'paint' ? 'paint-cursor' : playlistTool === 'slice' ? 'slice-cursor' : ''}`}
       data-drum-lane="true"
@@ -837,9 +840,9 @@ export const DrumTrackLane: React.FC<DrumTrackLaneProps> = ({
       style={{
         width: totalWidth,
         minWidth: totalWidth,
-        backgroundSize: `${barPx}px 100%, ${zoomLevel}px 100%`,
+        backgroundSize: `${barPx}px 100%, ${zoomLevel}px 100%, ${phrasePx}px 100%`,
         backgroundImage:
-          'linear-gradient(to right, rgba(45, 212, 191, 0.22) 1px, transparent 1px), linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px)'
+          'linear-gradient(to right, rgba(255, 255, 255, 0.09) 1px, transparent 1px), linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px), linear-gradient(to right, rgba(255, 255, 255, 0.016) 50%, transparent 50%)'
       }}
       onPointerDown={handleLanePointerDown}
       onDoubleClick={(e) => {
@@ -854,8 +857,8 @@ export const DrumTrackLane: React.FC<DrumTrackLaneProps> = ({
       {linearClips.length === 0 && paintGhosts.length === 0 && !dropGhost && (
         <div className="tracks-empty-lane-hint">
           {laneIndex === 0
-            ? 'Clic o arrastra patrones P1..PN para secuenciar la batería (1:1 con Drum Sequencer)'
-            : `Capa C${laneIndex + 1} · Superpone patrones/fills en paralelo (1:1 con Drum Sequencer)`}
+            ? 'Vacía · Arrastra patrones de la paleta o doble clic para abrir Drum Sequencer'
+            : `Capa C${laneIndex + 1} · Arrastra patrones o fills en paralelo`}
         </div>
       )}
 
@@ -867,6 +870,7 @@ export const DrumTrackLane: React.FC<DrumTrackLaneProps> = ({
           beatsPerMeasure={beatsPerMeasure}
           isSelected={selectedChainIds.includes(clip.id)}
           isPlayingClip={!isPatternRepeatOn && activePlayingIds.includes(clip.id)}
+          compact={compact}
         />
       ))}
 
