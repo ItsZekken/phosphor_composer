@@ -1,7 +1,8 @@
 import type { SliceCreator, MixerState, MixerActions } from '../types';
-import type { ChannelConfig, InstrumentId } from '../../utils/typeDefinitions';
+import type { ChannelConfig, ChannelSoundFontConfig, InstrumentId } from '../../utils/typeDefinitions';
 import {
   getChannelPianoParams,
+  getChannelSoundFontParams,
   getChannelSynthParams,
   getInstrumentDefinition,
   resolveChannelInstrumentId
@@ -80,7 +81,8 @@ export const createMixerSlice: SliceCreator<MixerState & MixerActions> = (set, g
   setChannelPan: (id, pan) => get().updateChannel(id, { pan }),
 
   setChannelInstrument: (id, instrument) => {
-    const nextId: InstrumentId = instrument === 'piano' ? 'piano' : 'synth';
+    const nextId: InstrumentId =
+      instrument === 'piano' ? 'piano' : instrument === 'soundfont' ? 'soundfont' : 'synth';
     const def = getInstrumentDefinition(nextId);
 
     set((state) => {
@@ -95,6 +97,8 @@ export const createMixerSlice: SliceCreator<MixerState & MixerActions> = (set, g
         nextParams.synth = existing.synthSettings;
       } else if (prevId === 'piano' && existing.pianoSettings) {
         nextParams.piano = existing.pianoSettings;
+      } else if (prevId === 'soundfont' && existing.soundfontConfig) {
+        nextParams.soundfont = existing.soundfontConfig;
       }
 
       // Restaurar los ajustes previos del nuevo instrumento si existían
@@ -103,8 +107,33 @@ export const createMixerSlice: SliceCreator<MixerState & MixerActions> = (set, g
       const restoredPiano =
         nextParams.piano || existing.pianoSettings || (nextId === 'piano' ? getChannelPianoParams(existing) : undefined);
 
+      let restoredSoundFont: ChannelSoundFontConfig | undefined =
+        nextParams.soundfont || existing.soundfontConfig || getChannelSoundFontParams(existing);
+
+      // Si cambia a SoundFont sin configuración previa pero ya hay bancos en el catálogo, preseleccionar el primero
+      if (nextId === 'soundfont' && !restoredSoundFont) {
+        const available = state.soundfonts || [];
+        if (available.length > 0) {
+          const firstSf = available[0];
+          const firstPatch =
+            firstSf.patches.find((p) => p.bank === 0 && p.program === 0) || firstSf.patches[0];
+          if (firstPatch) {
+            restoredSoundFont = {
+              soundfontId: firstSf.id,
+              bank: firstPatch.bank,
+              program: firstPatch.program,
+              patchName: firstPatch.name,
+              gain: 1.0,
+              releaseMultiplier: 1.0,
+              transpose: 0
+            };
+          }
+        }
+      }
+
       if (nextId === 'synth' && restoredSynth) nextParams.synth = restoredSynth;
       if (nextId === 'piano' && restoredPiano) nextParams.piano = restoredPiano;
+      if (nextId === 'soundfont' && restoredSoundFont) nextParams.soundfont = restoredSoundFont;
 
       const updatedChannel: ChannelConfig = {
         ...existing,
@@ -112,6 +141,7 @@ export const createMixerSlice: SliceCreator<MixerState & MixerActions> = (set, g
         instrumentId: nextId,
         ...(restoredSynth ? { synthSettings: restoredSynth } : {}),
         ...(restoredPiano ? { pianoSettings: restoredPiano } : {}),
+        ...(restoredSoundFont ? { soundfontConfig: restoredSoundFont } : {}),
         instrumentParams: nextParams
       };
 
@@ -126,6 +156,13 @@ export const createMixerSlice: SliceCreator<MixerState & MixerActions> = (set, g
 
     // Descarga perezosa bajo demanda solo si el instrumento requiere pack de muestras
     instrumentAssetLoader.ensureInstrumentLoaded(nextId).catch(() => {});
+
+    // Si dejó de usar SoundFont o cambió a otro instrumento, liberar recursos inactivos (evicción LRU de RAM)
+    if (nextId !== 'soundfont') {
+      import('../../audio/toneEngine')
+        .then((mod) => mod.toneEngine.releaseChannelSoundFontIfUnused(id))
+        .catch(() => {});
+    }
   },
 
   setChannelPianoSettings: (channelId, settings) => {

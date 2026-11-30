@@ -10,7 +10,9 @@
 import assert from 'node:assert/strict';
 import {
   getAllInstrumentDefinitions,
+  getChannelInstrumentBadgeLabel,
   getChannelPianoParams,
+  getChannelSoundFontParams,
   getChannelSynthParams,
   getRequiredPackIdsForChannels,
   resolveChannelInstrumentId
@@ -21,6 +23,7 @@ import {
   pianoDelayDivisionToSeconds
 } from '../src/core/audio/instruments/pianoPresets';
 import { deserializeSession, serializeSession } from '../src/core/session/sessionSerializer';
+import { soundfontRegistry } from '../src/core/audio/soundfont/soundfontRegistry';
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -31,22 +34,43 @@ function check(name: string, fn: () => void) {
 
 console.log('Ejecutando pruebas de arquitectura de instrumentos y persistencia legacy...\n');
 
-check('Registro contiene Phosphor Grand y Phosphor-1 con metadatos completos', () => {
+check('Registro contiene Phosphor Grand, Phosphor-1 y Phosphor Sampler con metadatos completos', () => {
   const defs = getAllInstrumentDefinitions();
-  assert.equal(defs.length, 2);
+  assert.equal(defs.length, 3);
   assert.equal(defs[0].id, 'piano');
   assert.equal(defs[0].name, 'Phosphor Grand');
   assert.equal(defs[0].packId, 'piano-acoustic-v1');
   assert.equal(defs[1].id, 'synth');
   assert.equal(defs[1].name, 'Phosphor-1');
   assert.equal(defs[1].packId, null);
+  assert.equal(defs[2].id, 'soundfont');
+  assert.equal(defs[2].name, 'Phosphor Sampler');
+  assert.equal(defs[2].tagline, 'SoundFont SF2 / SF3');
+  assert.equal(defs[2].packId, null);
 });
 
-check('resolveChannelInstrumentId es 100% compatible con canales legacy sin instrumentId', () => {
+check('resolveChannelInstrumentId y getChannelInstrumentBadgeLabel soportan SoundFont y legacy', () => {
   assert.equal(resolveChannelInstrumentId({ instrument: 'piano' }), 'piano');
   assert.equal(resolveChannelInstrumentId({ instrument: 'synth' }), 'synth');
+  assert.equal(resolveChannelInstrumentId({ instrument: 'soundfont' }), 'soundfont');
   assert.equal(resolveChannelInstrumentId({ instrument: 'piano', instrumentId: 'synth' }), 'synth');
   assert.equal(resolveChannelInstrumentId(undefined), 'synth');
+
+  assert.equal(
+    getChannelInstrumentBadgeLabel({
+      instrument: 'soundfont',
+      instrumentId: 'soundfont',
+      soundfontConfig: { soundfontId: 'sf_1', bank: 0, program: 48, patchName: 'Strings' }
+    }),
+    'SF Strings'
+  );
+  assert.equal(
+    getChannelInstrumentBadgeLabel({
+      instrument: 'soundfont',
+      instrumentId: 'soundfont'
+    }),
+    'SF Sampler'
+  );
 });
 
 check('normalizePianoSettings aplica límites seguros y conserva presets válidos', () => {
@@ -170,6 +194,133 @@ check('Round-trip serializeSession -> deserializeSession conserva ajustes de Pia
   assert.equal(getChannelPianoParams(ch).fx.delayTime, '8n');
   // Los ajustes del Synth siguen intactos en memoria al volver a cambiar!
   assert.equal(getChannelSynthParams(ch).detune, 19);
+});
+
+check('Round-trip SoundFont (formato PR #1 y Phosphor v2) preserva patch, FX y memoria por instrumento', () => {
+  const pr1StyleSession = {
+    schemaVersion: 2,
+    metadata: { title: 'Test SF', createdAt: 1, modifiedAt: 1 },
+    transport: { bpm: 110, timeSignature: '4/4', key: 'C', scale: 'major', isAutoKey: false },
+    harmony: { chordBlocks: [], styleMarkers: [], chordOctaveShift: 0, defaultPattern: 'hold' },
+    tracks: [{ id: 't1', name: 'Strings', color: '#f59e0b', channelId: 'melody', notes: [] }],
+    activeTrackId: 't1',
+    drums: { patternChain: [], isPatternRepeatOn: false, activeDrumKitId: 'kit_1', drumChannels: [] },
+    soundfonts: {
+      assets: [
+        {
+          id: 'sf_demo',
+          name: 'Retro Bank',
+          fileName: 'retro.sf2',
+          format: 'sf2',
+          sizeBytes: 2048,
+          patches: [{ bank: 0, program: 48, name: 'Strings' }]
+        }
+      ]
+    },
+    mixer: {
+      channelOrder: ['master', 'chords', 'melody', 'drums'],
+      channels: {
+        master: { id: 'master', name: 'Master', type: 'master', instrument: 'synth', volume: 80, pan: 0, muted: false, solo: false, color: '#fff' },
+        chords: { id: 'chords', name: 'Acordes', type: 'chords', instrument: 'synth', volume: 80, pan: 0, muted: false, solo: false, color: '#4d627d' },
+        melody: {
+          id: 'melody',
+          name: 'Strings',
+          type: 'melody',
+          instrument: 'soundfont',
+          volume: 85,
+          pan: 0,
+          muted: false,
+          solo: false,
+          color: '#f59e0b',
+          soundfontConfig: {
+            soundfontId: 'sf_demo',
+            bank: 0,
+            program: 48,
+            patchName: 'Strings',
+            gain: 1.25,
+            releaseMultiplier: 1.5,
+            transpose: -12,
+            chorus: { enabled: true, rate: 2.0, depth: 0.5, mix: 0.4 },
+            reverb: { enabled: true, decay: 3.1, mix: 0.35 }
+          }
+        },
+        drums: { id: 'drums', name: 'Batería', type: 'drums', instrument: 'sampler', volume: 80, pan: 0, muted: false, solo: false, color: '#ffaa00' }
+      }
+    }
+  };
+
+  const { session: loaded } = deserializeSession(pr1StyleSession);
+  const melodyCh = loaded.mixer.channels.melody;
+  assert.equal(melodyCh.instrumentId, 'soundfont');
+  assert.equal(getChannelInstrumentBadgeLabel(melodyCh), 'SF Strings');
+  const sfCfg = getChannelSoundFontParams(melodyCh);
+  assert.equal(sfCfg?.soundfontId, 'sf_demo');
+  assert.equal(sfCfg?.transpose, -12);
+  assert.equal(sfCfg?.chorus?.enabled, true);
+  assert.equal(sfCfg?.reverb?.decay, 3.1);
+  assert.equal(loaded.soundfonts?.assets.length, 1);
+
+  const reserialized = serializeSession({
+    ...loaded.transport,
+    ...loaded.harmony,
+    tracks: loaded.tracks,
+    activeTrackId: loaded.activeTrackId,
+    ...loaded.drums,
+    channels: loaded.mixer.channels,
+    channelOrder: loaded.mixer.channelOrder,
+    soundfonts: loaded.soundfonts?.assets || []
+  });
+  assert.equal(reserialized.soundfonts?.assets.length, 1);
+  assert.equal(reserialized.mixer.channels.melody.instrumentParams?.soundfont?.patchName, 'Strings');
+});
+
+check('Parser WebAudioFont JSON + evicción LRU de RAM en soundfontRegistry conserva metadata', () => {
+  const wafJsonA = JSON.stringify({
+    name: 'EPiano A',
+    zones: [
+      {
+        keyRangeLow: 0,
+        keyRangeHigh: 127,
+        originalPitch: 6000,
+        sampleRate: 44100,
+        loopStart: 0,
+        loopEnd: 0,
+        sample: 'AAAAAAAAAAAAAAAAAAAAAA=='
+      }
+    ]
+  });
+  const wafJsonB = JSON.stringify({
+    name: 'Pad B',
+    zones: [
+      {
+        keyRangeLow: 0,
+        keyRangeHigh: 127,
+        originalPitch: 6000,
+        sampleRate: 44100,
+        loopStart: 0,
+        loopEnd: 0,
+        sample: 'AAAAAAAAAAAAAAAAAAAAAA=='
+      }
+    ]
+  });
+
+  const enc = new TextEncoder();
+  const resA = soundfontRegistry.registerFromBytes(enc.encode(wafJsonA), 'epiano_a.json', 'sf_test_a');
+  const resB = soundfontRegistry.registerFromBytes(enc.encode(wafJsonB), 'pad_b.json', 'sf_test_b');
+  assert.equal(resA.asset.patches.length, 1);
+  assert.equal(resB.asset.patches.length, 1);
+  assert.ok(soundfontRegistry.getTotalRamBytes() > 0);
+
+  // Evictar bancos no pineados con presupuesto 1 byte -> debe liberar sf_test_a pero mantener sf_test_b pineado
+  const evicted = soundfontRegistry.evictInactiveFromRam(['sf_test_b'], 1);
+  assert.deepEqual(evicted, ['sf_test_a']);
+  assert.equal(soundfontRegistry.has('sf_test_a'), false);
+  assert.equal(soundfontRegistry.has('sf_test_b'), true);
+  // La metadata sigue intacta para UI/recarga desde IndexedDB
+  assert.equal(soundfontRegistry.getAssetMeta('sf_test_a')?.name, 'EPiano A');
+
+  soundfontRegistry.delete('sf_test_a');
+  soundfontRegistry.delete('sf_test_b');
 });
 
 console.log(`\n[PASS] ${passed}/${passed} pruebas de arquitectura de instrumentos y retrocompatibilidad pasaron con éxito.`);

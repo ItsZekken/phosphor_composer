@@ -240,8 +240,16 @@ export const PianoRollTrackHeader: React.FC<PianoRollTrackHeaderProps> = React.m
           {/* Opciones de Instrumento de la Pista */}
           {(() => {
             const currentTrack = tracks.find((t) => t.id === colorPickerTarget.trackId);
-            const currentInst = currentTrack ? channels[currentTrack.channelId]?.instrument : 'synth';
-            const instName = currentInst === 'piano' ? 'Phosphor Grand' : 'Phosphor-1';
+            const currentChannel = currentTrack ? channels[currentTrack.channelId] : undefined;
+            const currentInst = currentChannel?.instrumentId || currentChannel?.instrument || 'synth';
+            const instName =
+              currentInst === 'piano'
+                ? 'Phosphor Grand'
+                : currentInst === 'soundfont'
+                ? currentChannel?.soundfontConfig?.patchName
+                  ? `SF ${currentChannel.soundfontConfig.patchName}`
+                  : 'Phosphor Sampler'
+                : 'Phosphor-1';
             return (
               <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '6px', marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
                 <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', fontWeight: 'bold', padding: '0 4px', letterSpacing: '0.05em' }}>

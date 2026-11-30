@@ -98,6 +98,7 @@ export const TrackHeaderMixerKnobs: React.FC<TrackHeaderMixerKnobsProps> = React
 
 interface TrackInstrumentBadgeBtnProps {
   instrumentId: InstrumentId;
+  label?: string;
   compact?: boolean;
   onOpenEditor: () => void;
   onOpenBrowser: () => void;
@@ -110,6 +111,7 @@ interface TrackInstrumentBadgeBtnProps {
  */
 export const TrackInstrumentBadgeBtn: React.FC<TrackInstrumentBadgeBtnProps> = React.memo(({
   instrumentId,
+  label,
   compact = false,
   onOpenEditor,
   onOpenBrowser
@@ -117,6 +119,7 @@ export const TrackInstrumentBadgeBtn: React.FC<TrackInstrumentBadgeBtnProps> = R
   const def = getInstrumentDefinition(instrumentId);
   const packState = useInstrumentPackState(def.packId);
   const isLoading = packState.status === 'loading';
+  const badgeText = label || def.shortName;
 
   return (
     <button
@@ -132,14 +135,14 @@ export const TrackInstrumentBadgeBtn: React.FC<TrackInstrumentBadgeBtnProps> = R
         e.stopPropagation();
         onOpenBrowser();
       }}
-      title={`${def.name} (${def.tagline}) · Clic: abrir editor · Clic derecho: cambiar instrumento`}
+      title={`${badgeText} · ${def.name} · Clic: abrir editor · Clic derecho: cambiar instrumento`}
     >
       {isLoading ? (
         <Loader2 size={11} className="track-inst-spin" />
       ) : (
         <InstrumentMiniIcon instrumentId={instrumentId} size={compact ? 10 : 12} color={def.accentColor} />
       )}
-      <span className="track-instrument-pill-label">{def.shortName}</span>
+      <span className="track-instrument-pill-label">{badgeText}</span>
     </button>
   );
 });

@@ -19,7 +19,11 @@ import { audioBufferToWav } from '../../utils/wavEncoder';
 import { audioBufferToMp3BlobAsync, type Mp3EncodeResult } from '../../utils/mp3Encoder';
 import { audioBufferToM4aBlobAsync } from '../../utils/m4aEncoder';
 import type { PatternDef } from '../../patterns/patternTypes';
-import type { SynthSettings, PianoSamplerSettings } from '../../utils/typeDefinitions';
+import type {
+  ChannelSoundFontConfig,
+  SynthSettings,
+  PianoSamplerSettings
+} from '../../utils/typeDefinitions';
 import {
   PIANO_URLS,
   preloadPianoBuffers,
@@ -28,6 +32,7 @@ import {
 } from './pianoSampler';
 import {
   getChannelPianoParams,
+  getChannelSoundFontParams,
   resolveChannelInstrumentId
 } from './instruments/instrumentRegistry';
 import { pianoDelayDivisionToSeconds } from './instruments/pianoPresets';
@@ -61,16 +66,22 @@ export async function renderSessionToAudioBuffer(
   const channels = session.mixer.channels || {};
 
   // Resolver instrumento configurado para un canal o pista (retrocompatible)
-  const getChannelInstrument = (channelId: string): 'piano' | 'synth' => {
+  const getChannelInstrument = (channelId: string): 'piano' | 'synth' | 'soundfont' => {
     const ch = channels[channelId];
     if (ch) return resolveChannelInstrumentId(ch);
     const track = session.tracks?.find((t) => t.channelId === channelId || t.id === channelId);
-    if ((track as { instrument?: string } | undefined)?.instrument === 'piano') return 'piano';
+    const trackInst = (track as { instrument?: string } | undefined)?.instrument;
+    if (trackInst === 'piano') return 'piano';
+    if (trackInst === 'soundfont') return 'soundfont';
     return 'synth';
   };
 
   const getPianoSettingsForChannel = (channelId: string): PianoSamplerSettings => {
     return getChannelPianoParams(channels[channelId]);
+  };
+
+  const getSoundFontConfigForChannel = (channelId: string): ChannelSoundFontConfig | undefined => {
+    return getChannelSoundFontParams(channels[channelId]);
   };
 
   // Resolver configuración de sintetizador para un canal o pista
@@ -102,20 +113,26 @@ export async function renderSessionToAudioBuffer(
 
   const sharedBuffers = getSharedPianoBuffers();
 
-  // 2. Pre-renderizado ultra-rápido de pistas de sintetizador analógico en puro DSP Float32 (~0.1s a ~0.4s).
-  // Elimina al 100% el cuello de botella al evitar instanciar cientos de PolySynths/OscillatorNodes en OfflineAudioContext.
+  // 2. Pre-renderizado ultra-rápido de pistas de sintetizador analógico en puro DSP Float32 (~0.1s a ~0.4s)
+  // y recolección de eventos para pistas SoundFont (render 1:1 en OfflineAudioContext).
   const synthEventsByChannel = new Map<string, Array<{ note: string; timeSeconds: number; durationSeconds: number; velocity: number }>>();
+  const soundfontEventsByChannel = new Map<string, Array<{ note: string; timeSeconds: number; durationSeconds: number; velocity: number }>>();
 
-  if (getChannelInstrument('chords') !== 'piano' && scheduled.chordEvents.length > 0) {
+  const chordInst = getChannelInstrument('chords');
+  if (chordInst === 'synth' && scheduled.chordEvents.length > 0) {
     synthEventsByChannel.set('chords', [...scheduled.chordEvents]);
+  } else if (chordInst === 'soundfont' && scheduled.chordEvents.length > 0) {
+    soundfontEventsByChannel.set('chords', [...scheduled.chordEvents]);
   }
 
   scheduled.trackEvents.forEach((evt) => {
-    if (getChannelInstrument(evt.channelId) === 'piano') return;
-    let list = synthEventsByChannel.get(evt.channelId);
+    const inst = getChannelInstrument(evt.channelId);
+    if (inst === 'piano') return;
+    const targetMap = inst === 'soundfont' ? soundfontEventsByChannel : synthEventsByChannel;
+    let list = targetMap.get(evt.channelId);
     if (!list) {
       list = [];
-      synthEventsByChannel.set(evt.channelId, list);
+      targetMap.set(evt.channelId, list);
     }
     list.push({
       note: evt.note,
@@ -144,6 +161,21 @@ export async function renderSessionToAudioBuffer(
     const buffer = renderSynthTrackOffline(events, synthSettings, totalDurationSeconds, sampleRate, projectBpm, true);
     preRenderedSynthBuffers.set(channelId, buffer);
   });
+
+  // 2.5. Pre-renderizado 1:1 de pistas SoundFont en OfflineAudioContext (cargado dinámicamente bajo demanda)
+  const preRenderedSoundFontBuffers = new Map<string, AudioBuffer>();
+  if (soundfontEventsByChannel.size > 0) {
+    const { renderSoundFontTrackOffline } = await import('./soundfont/WebAudioFontEngine');
+    for (const [channelId, events] of soundfontEventsByChannel.entries()) {
+      if (!isChannelAudible(channelId)) continue;
+      const sfConfig = getSoundFontConfigForChannel(channelId);
+      if (!sfConfig?.soundfontId) continue;
+      const sfBuffer = await renderSoundFontTrackOffline(events, sfConfig, totalDurationSeconds, sampleRate);
+      if (sfBuffer) {
+        preRenderedSoundFontBuffers.set(channelId, sfBuffer);
+      }
+    }
+  }
 
   // 3. Pre-renderizado ultra-rápido de muestras de batería reales (PCM mix en memoria Float32 con resampling).
   // Cero sintetizadores de fallback: las muestras obligatorias del kit deben sonar. Si alguna falla, se lanza error explícito.
@@ -254,6 +286,15 @@ export async function renderSessionToAudioBuffer(
 
       const toneBuffer = new Tone.ToneAudioBuffer(audioBuffer);
       const source = new Tone.ToneBufferSource(toneBuffer).connect(outputCalibrationGain);
+      enforceStereo(source);
+      source.start(0);
+    });
+
+    // 4.3b. Inyectar Pistas SoundFont Pre-renderizadas (1:1 con SoundFontSampler + SoundFontFxChain)
+    preRenderedSoundFontBuffers.forEach((audioBuffer, channelId) => {
+      const chNode = getChannelNode(channelId);
+      const toneBuffer = new Tone.ToneAudioBuffer(audioBuffer);
+      const source = new Tone.ToneBufferSource(toneBuffer).connect(chNode.volumeNode);
       enforceStereo(source);
       source.start(0);
     });

@@ -10,6 +10,7 @@ import { LayoutGrid, Loader2, Sliders, Copy, ClipboardPaste, Check } from 'lucid
 import { useSongStore } from '../../store/songStore';
 import { useShallow } from 'zustand/react/shallow';
 import {
+  getChannelInstrumentBadgeLabel,
   getInstrumentDefinition,
   resolveChannelInstrumentId
 } from '../../core/audio/instruments/instrumentRegistry';
@@ -35,8 +36,11 @@ export const ChannelInstrumentControl: React.FC<ChannelInstrumentControlProps> =
     pasteSynthSettings,
     copyPianoSettings,
     pastePianoSettings,
+    copySoundFontConfig,
+    pasteSoundFontConfig,
     synthClipboard,
-    pianoClipboard
+    pianoClipboard,
+    soundfontClipboard
   } = useSongStore(
     useShallow((state) => ({
       channel: state.channels[channelId],
@@ -45,8 +49,11 @@ export const ChannelInstrumentControl: React.FC<ChannelInstrumentControlProps> =
       pasteSynthSettings: state.pasteSynthSettings,
       copyPianoSettings: state.copyPianoSettings,
       pastePianoSettings: state.pastePianoSettings,
+      copySoundFontConfig: state.copySoundFontConfig,
+      pasteSoundFontConfig: state.pasteSoundFontConfig,
       synthClipboard: state.synthClipboard,
-      pianoClipboard: state.pianoClipboard
+      pianoClipboard: state.pianoClipboard,
+      soundfontClipboard: state.soundfontClipboard
     }))
   );
 
@@ -55,6 +62,8 @@ export const ChannelInstrumentControl: React.FC<ChannelInstrumentControlProps> =
 
   const instrumentId = resolveChannelInstrumentId(channel);
   const def = getInstrumentDefinition(instrumentId);
+  const displayLabel =
+    instrumentId === 'soundfont' ? getChannelInstrumentBadgeLabel(channel) : def.name;
   const packState = useInstrumentPackState(def.packId);
   const isLoading = packState.status === 'loading';
 
@@ -69,11 +78,18 @@ export const ChannelInstrumentControl: React.FC<ChannelInstrumentControlProps> =
     };
   }, [menuPos]);
 
-  const canPaste = instrumentId === 'piano' ? Boolean(pianoClipboard) : Boolean(synthClipboard);
+  const canPaste =
+    instrumentId === 'piano'
+      ? Boolean(pianoClipboard)
+      : instrumentId === 'soundfont'
+      ? Boolean(soundfontClipboard)
+      : Boolean(synthClipboard);
 
   const handleCopy = () => {
     if (instrumentId === 'piano') {
       copyPianoSettings(channelId);
+    } else if (instrumentId === 'soundfont') {
+      copySoundFontConfig(channelId);
     } else {
       copySynthSettings(channelId);
     }
@@ -85,6 +101,8 @@ export const ChannelInstrumentControl: React.FC<ChannelInstrumentControlProps> =
   const handlePaste = () => {
     if (instrumentId === 'piano') {
       pastePianoSettings(channelId);
+    } else if (instrumentId === 'soundfont') {
+      pasteSoundFontConfig(channelId);
     } else {
       pasteSynthSettings(channelId);
     }
@@ -103,14 +121,16 @@ export const ChannelInstrumentControl: React.FC<ChannelInstrumentControlProps> =
           e.stopPropagation();
           setMenuPos({ x: e.clientX, y: e.clientY });
         }}
-        title={`${def.name} (${def.tagline}) · Clic: abrir editor VST · Clic derecho: opciones y copiar/pegar`}
+        title={`${def.name} (${def.tagline}) · Clic: abrir editor · Clic derecho: opciones y copiar/pegar`}
       >
         {isLoading ? (
           <Loader2 size={12} className="track-inst-spin" />
         ) : (
           <InstrumentMiniIcon instrumentId={instrumentId} size={13} color={def.accentColor} />
         )}
-        <span>{def.name}</span>
+        <span style={{ maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {displayLabel}
+        </span>
       </button>
 
       <button

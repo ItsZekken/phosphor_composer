@@ -8,6 +8,7 @@
 import type {
   ChannelConfig,
   ChannelInstrument,
+  ChannelSoundFontConfig,
   InstrumentId,
   PianoSamplerSettings,
   SynthSettings
@@ -29,12 +30,12 @@ export interface InstrumentDefinition {
   /** Descriptor breve (2-3 palabras) */
   tagline: string;
   /** Motor subyacente para routing DSP */
-  engineType: 'sampler' | 'synth';
+  engineType: 'sampler' | 'synth' | 'soundfont';
   /** Valor legacy equivalente para retrocompatibilidad en ChannelConfig.instrument */
   legacyInstrument: ChannelInstrument;
   /** Color Phosphor característico */
   accentColor: string;
-  /** ID del paquete de muestras descargable bajo demanda (null = DSP nativo instantáneo) */
+  /** ID del paquete de muestras descargable bajo demanda (null = DSP nativo o bancos del usuario) */
   packId: string | null;
   /** Etiqueta de peso / muestras para transparencia en la cuadrícula */
   packLabel: string;
@@ -66,10 +67,23 @@ export const INSTRUMENT_REGISTRY: Record<InstrumentId, InstrumentDefinition> = {
     accentColor: '#a78bfa',
     packId: null,
     packLabel: 'DSP nativo instantáneo'
+  },
+  soundfont: {
+    id: 'soundfont',
+    name: 'Phosphor Sampler',
+    shortName: 'SF Sampler',
+    category: 'sampler',
+    categoryLabel: 'SOUNDFONT',
+    tagline: 'SoundFont SF2 / SF3',
+    engineType: 'soundfont',
+    legacyInstrument: 'soundfont',
+    accentColor: '#f59e0b',
+    packId: null,
+    packLabel: 'SF2 / SF3 bajo demanda'
   }
 };
 
-export const INSTRUMENT_ORDER: InstrumentId[] = ['piano', 'synth'];
+export const INSTRUMENT_ORDER: InstrumentId[] = ['piano', 'synth', 'soundfont'];
 
 export function getAllInstrumentDefinitions(): InstrumentDefinition[] {
   return INSTRUMENT_ORDER.map((id) => INSTRUMENT_REGISTRY[id]);
@@ -85,7 +99,7 @@ export function isRegisteredInstrumentId(raw: unknown): raw is InstrumentId {
 
 /**
  * Resuelve el InstrumentId canónico de un canal, 100% retrocompatible con proyectos legacy
- * que solo tenían `channel.instrument: 'piano' | 'synth'`.
+ * que solo tenían `channel.instrument: 'piano' | 'synth' | 'soundfont'`.
  */
 export function resolveChannelInstrumentId(channel?: Partial<ChannelConfig> | null): InstrumentId {
   if (!channel) return 'synth';
@@ -93,6 +107,7 @@ export function resolveChannelInstrumentId(channel?: Partial<ChannelConfig> | nu
     return channel.instrumentId;
   }
   if (channel.instrument === 'piano') return 'piano';
+  if (channel.instrument === 'soundfont') return 'soundfont';
   return 'synth';
 }
 
@@ -110,6 +125,31 @@ export function getChannelPianoParams(channel?: Partial<ChannelConfig> | null): 
     | Partial<PianoSamplerSettings>
     | undefined;
   return normalizePianoSettings(raw || DEFAULT_PIANO_SETTINGS);
+}
+
+export function getChannelSoundFontParams(
+  channel?: Partial<ChannelConfig> | null
+): ChannelSoundFontConfig | undefined {
+  const fromMap = channel?.instrumentParams?.soundfont;
+  const raw = (fromMap && typeof fromMap === 'object' ? fromMap : channel?.soundfontConfig) as
+    | ChannelSoundFontConfig
+    | undefined;
+  if (!raw || !raw.soundfontId) return undefined;
+  return raw;
+}
+
+/**
+ * Etiqueta corta unificada para mostrar en cabeceras de pistas y barras de control.
+ * En SoundFont muestra "SF <Patch>" (ej. "SF Strings", "SF EPiano 1").
+ */
+export function getChannelInstrumentBadgeLabel(channel?: Partial<ChannelConfig> | null): string {
+  const instId = resolveChannelInstrumentId(channel);
+  if (instId === 'soundfont') {
+    const sfCfg = getChannelSoundFontParams(channel);
+    const patchName = sfCfg?.patchName?.trim();
+    return patchName ? `SF ${patchName}` : 'SF Sampler';
+  }
+  return getInstrumentDefinition(instId).shortName;
 }
 
 /**

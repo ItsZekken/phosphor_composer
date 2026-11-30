@@ -10,8 +10,10 @@ import type {
   ActiveView,
   ChannelConfig,
   ChannelInstrument,
+  ChannelSoundFontConfig,
   InstrumentId,
   PianoSamplerSettings,
+  SoundFontAsset,
   SynthSettings,
   CRTParams,
   DrumChannel,
@@ -275,6 +277,9 @@ export interface UIState {
   synthSettings: SynthSettings;
   synthClipboard: SynthSettings | null;
   pianoClipboard: PianoSamplerSettings | null;
+  soundfonts: SoundFontAsset[];
+  soundfontClipboard: ChannelSoundFontConfig | null;
+  soundfontCatalogHydrated: boolean;
   isCrtEnabled: boolean;
   isSettingsOpen: boolean;
   crtParams: CRTParams;
@@ -301,6 +306,13 @@ export interface UIActions {
   pasteSynthSettings: (channelId?: string) => boolean;
   copyPianoSettings: (channelId?: string) => void;
   pastePianoSettings: (channelId?: string) => boolean;
+  setChannelSoundFontConfig: (channelId: string, config?: ChannelSoundFontConfig) => void;
+  addSoundFontAsset: (asset: SoundFontAsset) => void;
+  removeSoundFontAsset: (soundfontId: string) => void;
+  setSoundFontAssets: (assets: SoundFontAsset[]) => void;
+  hydrateSoundFontCatalog: () => Promise<void>;
+  copySoundFontConfig: (channelId?: string) => void;
+  pasteSoundFontConfig: (channelId?: string) => boolean;
   setCrtEnabled: (enabled: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setCrtParams: (params: Partial<CRTParams>) => void;

@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Upload, Package, AudioWaveform } from 'lucide-react';
+import { Upload, Package, AudioWaveform, HardDrive } from 'lucide-react';
 import {
   importProjectFile,
   importAudioFilesToTracks,
   importCustomDrumSamplesAsNewChannels,
+  importSoundFontFiles,
   isSupportedAudioFile,
   isSupportedProjectFile,
+  isSupportedSoundFontFile,
   hasExternalFilesPayload,
   isExplicitProjectOnlyDrag
 } from '../../core/session/projectFileImport';
@@ -17,14 +19,17 @@ export const GlobalDropZone: React.FC = () => {
   const dragDepthRef = useRef(0);
 
   useEffect(() => {
-    const shouldSuppressOverlayForSequencer = (e: DragEvent) =>
-      useSongStore.getState().activeView === 'sequencer' && !isExplicitProjectOnlyDrag(e);
+    const shouldSuppressOverlay = (e: DragEvent) => {
+      const state = useSongStore.getState();
+      if (state.isSynthModalOpen) return true;
+      return state.activeView === 'sequencer' && !isExplicitProjectOnlyDrag(e);
+    };
 
     const handleDragEnter = (e: DragEvent) => {
       if (!hasExternalFilesPayload(e)) return;
       e.preventDefault();
       dragDepthRef.current += 1;
-      if (shouldSuppressOverlayForSequencer(e)) {
+      if (shouldSuppressOverlay(e)) {
         setIsDraggingFile(false);
         return;
       }
@@ -37,7 +42,7 @@ export const GlobalDropZone: React.FC = () => {
       if (e.dataTransfer) {
         e.dataTransfer.dropEffect = 'copy';
       }
-      if (shouldSuppressOverlayForSequencer(e)) {
+      if (shouldSuppressOverlay(e)) {
         setIsDraggingFile(false);
       }
     };
@@ -70,6 +75,13 @@ export const GlobalDropZone: React.FC = () => {
         return;
       }
 
+      // Drop global de SoundFont: solo importa al catálogo sin modificar el instrumento de la pista activa
+      const soundfontFiles = files.filter(isSupportedSoundFontFile);
+      if (soundfontFiles.length > 0) {
+        await importSoundFontFiles(soundfontFiles);
+        return;
+      }
+
       const audioFiles = files.filter(isSupportedAudioFile);
       if (audioFiles.length > 0) {
         if (useSongStore.getState().activeView === 'sequencer') {
@@ -82,7 +94,7 @@ export const GlobalDropZone: React.FC = () => {
 
       notify.warning(
         `Archivo no reconocido: ${files[0].name}`,
-        'Formatos soportados: .phos, .json, .mid, .wav, .mp3, .ogg, .flac'
+        'Formatos soportados: .phos, .json, .mid, .sf2, .sf3, .wav, .mp3, .ogg, .flac'
       );
     };
 
@@ -122,6 +134,9 @@ export const GlobalDropZone: React.FC = () => {
         <div className="global-drop-badges">
           <span className="global-drop-badge">
             <Package size={12} /> Proyecto (.phos / .json / .mid)
+          </span>
+          <span className="global-drop-badge">
+            <HardDrive size={12} /> SoundFont (.sf2 / .sf3)
           </span>
           <span className="global-drop-badge">
             <AudioWaveform size={12} /> Audio (.wav / .mp3 / .ogg / .flac)

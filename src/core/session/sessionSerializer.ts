@@ -10,9 +10,11 @@ import type {
   MelodyNote, 
   StyleMarker, 
   TempoMarker,
-  ChannelConfig, 
+  ChannelConfig,
+  ChannelSoundFontConfig,
   DrumChannel,
   CustomDrumSample,
+  SoundFontAsset,
   TimeSignature
 } from '../../utils/typeDefinitions';
 import type { NoteClass, ScaleType } from '../music';
@@ -22,6 +24,119 @@ import { normalizePianoSettings } from '../audio/instruments/pianoPresets';
 import { getInstrumentDefinition, resolveChannelInstrumentId } from '../audio/instruments/instrumentRegistry';
 import { getEffectiveDrumLaneCount, normalizePatternChainItems } from '../../utils/typeDefinitions';
 import { buildCustomSampleUrl, isCustomSampleUrl } from '../../constants/drumSamples';
+
+function normalizeChannelSoundFontConfig(raw: unknown): ChannelSoundFontConfig | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Partial<ChannelSoundFontConfig>;
+  const soundfontId = typeof obj.soundfontId === 'string' ? obj.soundfontId.trim() : '';
+  if (!soundfontId) return undefined;
+
+  const bank = typeof obj.bank === 'number' && Number.isFinite(obj.bank) ? Math.max(0, Math.floor(obj.bank)) : 0;
+  const program =
+    typeof obj.program === 'number' && Number.isFinite(obj.program)
+      ? Math.max(0, Math.min(127, Math.floor(obj.program)))
+      : 0;
+  const gain =
+    typeof obj.gain === 'number' && Number.isFinite(obj.gain)
+      ? Math.max(0, Math.min(2.0, obj.gain))
+      : undefined;
+  const releaseMultiplier =
+    typeof obj.releaseMultiplier === 'number' && Number.isFinite(obj.releaseMultiplier)
+      ? Math.max(0.1, Math.min(4.0, obj.releaseMultiplier))
+      : undefined;
+  const transpose =
+    typeof obj.transpose === 'number' && Number.isFinite(obj.transpose)
+      ? Math.max(-24, Math.min(24, Math.round(obj.transpose)))
+      : undefined;
+
+  const chorus =
+    obj.chorus && typeof obj.chorus === 'object'
+      ? {
+          enabled: Boolean(obj.chorus.enabled),
+          rate:
+            typeof obj.chorus.rate === 'number' && Number.isFinite(obj.chorus.rate)
+              ? Math.max(0.1, Math.min(8.0, obj.chorus.rate))
+              : 1.5,
+          depth:
+            typeof obj.chorus.depth === 'number' && Number.isFinite(obj.chorus.depth)
+              ? Math.max(0, Math.min(1, obj.chorus.depth))
+              : 0.45,
+          mix:
+            typeof obj.chorus.mix === 'number' && Number.isFinite(obj.chorus.mix)
+              ? Math.max(0, Math.min(1, obj.chorus.mix))
+              : 0.35
+        }
+      : undefined;
+
+  const reverb =
+    obj.reverb && typeof obj.reverb === 'object'
+      ? {
+          enabled: Boolean(obj.reverb.enabled),
+          decay:
+            typeof obj.reverb.decay === 'number' && Number.isFinite(obj.reverb.decay)
+              ? Math.max(0.3, Math.min(6.0, obj.reverb.decay))
+              : 2.2,
+          mix:
+            typeof obj.reverb.mix === 'number' && Number.isFinite(obj.reverb.mix)
+              ? Math.max(0, Math.min(1, obj.reverb.mix))
+              : 0.3
+        }
+      : undefined;
+
+  return {
+    soundfontId,
+    bank,
+    program,
+    ...(typeof obj.patchName === 'string' && obj.patchName.trim() ? { patchName: obj.patchName.trim() } : {}),
+    ...(gain !== undefined ? { gain } : {}),
+    ...(releaseMultiplier !== undefined ? { releaseMultiplier } : {}),
+    ...(transpose !== undefined ? { transpose } : {}),
+    ...(chorus ? { chorus } : {}),
+    ...(reverb ? { reverb } : {})
+  };
+}
+
+function normalizeSessionSoundFonts(raw: unknown): SoundFontAsset[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const seen = new Set<string>();
+  const out: SoundFontAsset[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<SoundFontAsset>;
+    const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+    const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    const format = obj.format === 'sf3' || obj.format === 'webaudiofont' ? obj.format : 'sf2';
+    const fileName =
+      typeof obj.fileName === 'string' && obj.fileName.trim()
+        ? obj.fileName.trim()
+        : `${name}.${format === 'webaudiofont' ? 'js' : format}`;
+    const patches = Array.isArray(obj.patches)
+      ? obj.patches
+          .filter((p) => p && typeof p === 'object' && typeof p.name === 'string')
+          .map((p) => ({
+            bank: typeof p.bank === 'number' && Number.isFinite(p.bank) ? Math.max(0, Math.floor(p.bank)) : 0,
+            program:
+              typeof p.program === 'number' && Number.isFinite(p.program)
+                ? Math.max(0, Math.min(127, Math.floor(p.program)))
+                : 0,
+            name: p.name.trim() || 'Patch',
+            ...(typeof p.zoneCount === 'number' ? { zoneCount: p.zoneCount } : {})
+          }))
+      : [];
+    out.push({
+      id,
+      name,
+      fileName,
+      format,
+      sizeBytes: typeof obj.sizeBytes === 'number' && obj.sizeBytes >= 0 ? obj.sizeBytes : 0,
+      patches,
+      ...(typeof obj.createdAt === 'number' ? { createdAt: obj.createdAt } : {})
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
 
 /**
  * Normaliza los metadatos de instrumento y memoria de parámetros por instrumento
@@ -36,14 +151,17 @@ function hydrateChannelInstrumentState(ch: ChannelConfig): ChannelConfig {
 
   const rawSynth = ch.instrumentParams?.synth || ch.synthSettings;
   const rawPiano = ch.instrumentParams?.piano || ch.pianoSettings;
+  const rawSoundFont = ch.instrumentParams?.soundfont || ch.soundfontConfig;
 
   const synthSettings = rawSynth ? normalizeSynthSettings(rawSynth as any) : undefined;
   const pianoSettings = rawPiano ? normalizePianoSettings(rawPiano as any) : undefined;
+  const soundfontConfig = rawSoundFont ? normalizeChannelSoundFontConfig(rawSoundFont) : undefined;
 
   const instrumentParams: ChannelConfig['instrumentParams'] = {
     ...(ch.instrumentParams || {}),
     ...(synthSettings ? { synth: synthSettings } : {}),
-    ...(pianoSettings ? { piano: pianoSettings } : {})
+    ...(pianoSettings ? { piano: pianoSettings } : {}),
+    ...(soundfontConfig ? { soundfont: soundfontConfig } : {})
   };
 
   return {
@@ -52,6 +170,7 @@ function hydrateChannelInstrumentState(ch: ChannelConfig): ChannelConfig {
     instrumentId: instId,
     ...(synthSettings ? { synthSettings } : {}),
     ...(pianoSettings ? { pianoSettings } : {}),
+    ...(soundfontConfig ? { soundfontConfig } : {}),
     ...(Object.keys(instrumentParams).length > 0 ? { instrumentParams } : {})
   };
 }
@@ -246,6 +365,7 @@ export function migrateLegacyToV2(raw: LegacySessionV1): { session: SessionV2; w
       if (ch && typeof ch === 'object') {
         const rawSynth = ch.synthSettings || ch.instrumentParams?.synth || (ch.instrument === 'synth' ? raw.synthSettings : undefined);
         const rawPiano = ch.pianoSettings || ch.instrumentParams?.piano;
+        const rawSoundFont = ch.soundfontConfig || ch.instrumentParams?.soundfont;
         channels[chId] = hydrateChannelInstrumentState({
           id: chId,
           name: ch.name || chId,
@@ -261,6 +381,7 @@ export function migrateLegacyToV2(raw: LegacySessionV1): { session: SessionV2; w
           instrumentId: ch.instrumentId,
           synthSettings: rawSynth ? normalizeSynthSettings(rawSynth) : undefined,
           pianoSettings: rawPiano ? normalizePianoSettings(rawPiano) : undefined,
+          soundfontConfig: rawSoundFont ? normalizeChannelSoundFontConfig(rawSoundFont) : undefined,
           instrumentParams: ch.instrumentParams
         });
       }
@@ -412,7 +533,7 @@ export function deserializeSession(rawInput: unknown): { session: SessionV2; war
         : [];
       parsedObj.drums.customSamples = normalizeSessionCustomSamples(parsedObj.drums.customSamples);
     }
-    // Normalizar instrumentos, synthSettings, pianoSettings e instrumentParams en todos los canales
+    // Normalizar instrumentos, synthSettings, pianoSettings, soundfontConfig e instrumentParams en todos los canales
     if (parsedObj.mixer?.channels) {
       Object.keys(parsedObj.mixer.channels).forEach((chId) => {
         const ch = parsedObj.mixer.channels[chId];
@@ -420,6 +541,10 @@ export function deserializeSession(rawInput: unknown): { session: SessionV2; war
           parsedObj.mixer.channels[chId] = hydrateChannelInstrumentState(ch);
         }
       });
+    }
+    if (parsedObj.soundfonts?.assets) {
+      const normAssets = normalizeSessionSoundFonts(parsedObj.soundfonts.assets);
+      parsedObj.soundfonts = normAssets ? { assets: normAssets } : undefined;
     }
     return { session: parsedObj as SessionV2, warnings: [] };
   }
@@ -508,6 +633,18 @@ export function serializeSession(state: any, metadataUpdates?: Partial<SessionMe
       clips: state.audioClips || [],
       latencyMs: state.audioLatencyCalibrationMs ?? 20
     },
+    ...(() => {
+      const allAssets = normalizeSessionSoundFonts(state.soundfonts);
+      if (!allAssets || allAssets.length === 0) return {};
+      const referencedIds = new Set<string>();
+      const channelsObj: Record<string, ChannelConfig> = state.channels || {};
+      for (const ch of Object.values(channelsObj)) {
+        const sfId = ch?.soundfontConfig?.soundfontId || ch?.instrumentParams?.soundfont?.soundfontId;
+        if (sfId) referencedIds.add(sfId);
+      }
+      const referencedAssets = allAssets.filter((a) => referencedIds.has(a.id));
+      return referencedAssets.length > 0 ? { soundfonts: { assets: referencedAssets } } : {};
+    })(),
     ui: {
       isCrtEnabled: state.isCrtEnabled,
       crtParams: state.crtParams,

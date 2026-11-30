@@ -24,9 +24,16 @@ import {
   formatDb
 } from '../../core/audio/engine/audioTrackMath';
 
-const INSTRUMENT_LABELS: Record<'piano' | 'synth', string> = {
+import {
+  getChannelInstrumentBadgeLabel,
+  getInstrumentDefinition,
+  resolveChannelInstrumentId
+} from '../../core/audio/instruments/instrumentRegistry';
+
+const INSTRUMENT_LABELS: Record<'piano' | 'synth' | 'soundfont', string> = {
   piano: 'Phosphor Grand',
-  synth: 'Phosphor-1'
+  synth: 'Phosphor-1',
+  soundfont: 'Phosphor Sampler'
 };
 
 const SYNTH_DB_SCALE_MARKS = [
@@ -820,16 +827,16 @@ const ChannelStrip: React.FC<{
             <button
               type="button"
               className="strip-select-static"
-              style={{ flex: 1, background: 'transparent', border: 'none', textAlign: 'left', cursor: 'pointer', color: 'inherit', padding: 0 }}
+              style={{ flex: 1, background: 'transparent', border: 'none', textAlign: 'left', cursor: 'pointer', color: 'inherit', padding: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
               onClick={() => useSongStore.getState().openInstrumentStudio(ch.id, 'browser')}
               title="Clic para cambiar instrumento"
             >
-              {ch.instrument === 'piano' ? 'GRAND' : 'PHOS-1'}
+              {getChannelInstrumentBadgeLabel(ch)}
             </button>
             <button
               className="strip-synth-btn"
               onClick={() => openSynthConfigForChannel(ch.id)}
-              title={`Abrir editor de ${ch.instrument === 'piano' ? 'Phosphor Grand' : 'Phosphor-1'}`}
+              title={`Abrir editor de ${getInstrumentDefinition(resolveChannelInstrumentId(ch)).name}`}
             >
               <Settings size={11} />
             </button>
@@ -838,7 +845,7 @@ const ChannelStrip: React.FC<{
           <div className="strip-instrument-select">
             <Music size={12} className="strip-inst-icon" />
             <CustomSelect
-              value={ch.instrument}
+              value={resolveChannelInstrumentId(ch)}
               onChange={(val) => setChannelInstrument(ch.id, val as ChannelInstrument)}
               options={Object.entries(INSTRUMENT_LABELS).map(([k, label]) => ({ value: k, label }))}
               className="strip-select"
@@ -847,7 +854,7 @@ const ChannelStrip: React.FC<{
             <button
               className="strip-synth-btn"
               onClick={() => openSynthConfigForChannel(ch.id)}
-              title={`Abrir editor VST de ${ch.instrument === 'piano' ? 'Phosphor Grand' : 'Phosphor-1'}`}
+              title={`Abrir editor de ${getInstrumentDefinition(resolveChannelInstrumentId(ch)).name}`}
             >
               <Settings size={12} />
             </button>

@@ -41,7 +41,10 @@ import {
   TrackLiveVuStrip
 } from './trackHeaderControls';
 import { startTrackMSSwipe, useAnyGlobalSolo } from './trackHeaderSwipe';
-import { resolveChannelInstrumentId } from '../../core/audio/instruments/instrumentRegistry';
+import {
+  getChannelInstrumentBadgeLabel,
+  resolveChannelInstrumentId
+} from '../../core/audio/instruments/instrumentRegistry';
 
 interface MelodyTrackHeaderProps {
   track: PianoRollTrack;
@@ -180,6 +183,7 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
         <div className="midi-header-row-bottom">
           <TrackInstrumentBadgeBtn
             instrumentId={instrumentId}
+            label={getChannelInstrumentBadgeLabel(channel)}
             compact={compact}
             onOpenEditor={() => openInstrumentStudio(track.channelId, 'editor')}
             onOpenBrowser={() => openInstrumentStudio(track.channelId, 'browser')}

@@ -32,7 +32,10 @@ import {
   TrackLiveVuStrip
 } from './trackHeaderControls';
 import { startTrackMSSwipe, useAnyGlobalSolo } from './trackHeaderSwipe';
-import { resolveChannelInstrumentId } from '../../core/audio/instruments/instrumentRegistry';
+import {
+  getChannelInstrumentBadgeLabel,
+  resolveChannelInstrumentId
+} from '../../core/audio/instruments/instrumentRegistry';
 
 export const CHORD_DRAG_MIME = 'application/x-phosphor-chord';
 
@@ -119,6 +122,7 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
         <div className="midi-header-row-bottom">
           <TrackInstrumentBadgeBtn
             instrumentId={instrumentId}
+            label={getChannelInstrumentBadgeLabel(chordChannel)}
             compact={compact}
             onOpenEditor={() => openInstrumentStudio('chords', 'editor')}
             onOpenBrowser={() => openInstrumentStudio('chords', 'browser')}

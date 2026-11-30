@@ -12,6 +12,7 @@ import type {
   ChannelConfig, 
   DrumChannel, 
   CustomDrumSample,
+  SoundFontAsset,
   TimeSignature,
   SynthSettings,
   CRTParams,
@@ -81,6 +82,10 @@ export interface AudioSessionState {
   latencyMs?: number;
 }
 
+export interface SoundFontSessionState {
+  assets: SoundFontAsset[];
+}
+
 /**
  * Esquema de Proyecto / Sesión Canónico v2 (Phosphor Composer)
  */
@@ -95,6 +100,7 @@ export interface SessionV2 {
   mixer: MixerState;
   ui?: UIPreferenceState;
   audio?: AudioSessionState;
+  soundfonts?: SoundFontSessionState;
   customSynthSettings?: Record<string, SynthSettings>;
 }
 

@@ -38,6 +38,28 @@ export const InstrumentMiniIcon: React.FC<InstrumentIconProps> = ({
     );
   }
 
+  if (instrumentId === 'soundfont') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 16 16"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        style={{ flexShrink: 0 }}
+      >
+        <rect x="1.5" y="2.5" width="13" height="11" rx="1.8" stroke={color} strokeWidth="1.2" strokeOpacity="0.65" />
+        <path
+          d="M3.8 10V6.2M6.2 11.2V4.8M8.6 9.6V6.6M11 10.6V5.4M12.6 8.8V7.2"
+          stroke={color}
+          strokeWidth="1.35"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
   // Phosphor-1 Analog Synth (onda analógica + nodo oscilador)
   return (
     <svg
@@ -162,6 +184,100 @@ export const InstrumentHeroArt: React.FC<InstrumentHeroArtProps> = ({
             <line x1={x + 3} y1="87" x2={x + 10} y2="87" stroke="#60a5fa" strokeOpacity="0.35" strokeWidth="1" />
           </g>
         ))}
+      </svg>
+    );
+  }
+
+  if (instrumentId === 'soundfont') {
+    return (
+      <svg
+        viewBox="0 0 280 124"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className={`instrument-hero-svg ${className}`}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="sfGlow" x1="0" y1="0" x2="280" y2="124" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.22" />
+            <stop offset="55%" stopColor="#fbbf24" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="#0f0b18" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="sfWaveGrad" x1="28" y1="24" x2="174" y2="96" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fde68a" />
+            <stop offset="50%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#ea580c" />
+          </linearGradient>
+        </defs>
+
+        <rect x="0" y="0" width="280" height="124" rx="8" fill="url(#sfGlow)" />
+
+        {/* Pantalla de muestras multipista / slice zones */}
+        <rect x="20" y="18" width="152" height="88" rx="6" fill="#0d0a15" stroke="#f59e0b" strokeOpacity="0.38" strokeWidth="1.2" />
+        <g stroke="#f59e0b" strokeOpacity="0.14" strokeWidth="1" strokeDasharray="2 3">
+          <line x1="60" y1="22" x2="60" y2="102" />
+          <line x1="98" y1="22" x2="98" y2="102" />
+          <line x1="136" y1="22" x2="136" y2="102" />
+        </g>
+        <line x1="20" y1="62" x2="172" y2="62" stroke="#f59e0b" strokeOpacity="0.16" strokeWidth="1" />
+
+        {/* Forma de onda sampleada con transientes */}
+        <g stroke="url(#sfWaveGrad)" strokeWidth="2" strokeLinecap="round">
+          <line x1="30" y1="56" x2="30" y2="68" />
+          <line x1="37" y1="44" x2="37" y2="80" />
+          <line x1="44" y1="30" x2="44" y2="94" />
+          <line x1="51" y1="38" x2="51" y2="86" />
+          <line x1="58" y1="48" x2="58" y2="76" />
+          <line x1="65" y1="53" x2="65" y2="71" />
+          <line x1="72" y1="40" x2="72" y2="84" />
+          <line x1="79" y1="34" x2="79" y2="90" />
+          <line x1="86" y1="46" x2="86" y2="78" />
+          <line x1="93" y1="52" x2="93" y2="72" />
+          <line x1="100" y1="56" x2="100" y2="68" />
+          <line x1="107" y1="42" x2="107" y2="82" />
+          <line x1="114" y1="36" x2="114" y2="88" />
+          <line x1="121" y1="48" x2="121" y2="76" />
+          <line x1="128" y1="54" x2="128" y2="70" />
+          <line x1="135" y1="50" x2="135" y2="74" />
+          <line x1="142" y1="44" x2="142" y2="80" />
+          <line x1="149" y1="52" x2="149" y2="72" />
+          <line x1="156" y1="56" x2="156" y2="68" />
+          <line x1="163" y1="59" x2="163" y2="65" />
+        </g>
+
+        {/* Región de loop resaltada */}
+        <rect x="60" y="22" width="76" height="80" fill="#f59e0b" fillOpacity="0.06" />
+        <circle cx="60" cy="24" r="2.2" fill="#fde68a" />
+        <circle cx="136" cy="24" r="2.2" fill="#f59e0b" />
+
+        {/* Matriz de pads / bancos de patches a la derecha */}
+        <rect x="182" y="18" width="78" height="88" rx="6" fill="#130f1e" stroke="rgba(255,255,255,0.1)" strokeWidth="1" />
+        {[
+          { x: 190, y: 28, active: true },
+          { x: 211, y: 28, active: false },
+          { x: 232, y: 28, active: false },
+          { x: 190, y: 50, active: false },
+          { x: 211, y: 50, active: true },
+          { x: 232, y: 50, active: false },
+          { x: 190, y: 72, active: false },
+          { x: 211, y: 72, active: false },
+          { x: 232, y: 72, active: false }
+        ].map((pad, idx) => (
+          <rect
+            key={idx}
+            x={pad.x}
+            y={pad.y}
+            width="17"
+            height="17"
+            rx="3"
+            fill={pad.active ? '#f59e0b' : '#1b152a'}
+            fillOpacity={pad.active ? 0.28 : 1}
+            stroke={pad.active ? '#fbbf24' : 'rgba(255,255,255,0.12)'}
+            strokeWidth="1"
+          />
+        ))}
+        <rect x="190" y="95" width="59" height="4" rx="2" fill="#f59e0b" fillOpacity="0.22" />
+        <rect x="190" y="95" width="28" height="4" rx="2" fill="#fbbf24" fillOpacity="0.82" />
       </svg>
     );
   }

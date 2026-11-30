@@ -23,6 +23,7 @@
 }
 
 .instrument-studio-container {
+  position: relative;
   width: min(880px, 95vw);
   max-height: 92vh;
   display: flex;
@@ -35,15 +36,23 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
   overflow: hidden;
   user-select: none;
-  transition: width 0.16s ease;
+  transition: width 0.16s ease, border-color 0.14s ease;
+}
+
+.instrument-studio-container.is-drop-active {
+  border-color: rgba(245, 158, 11, 0.65);
 }
 
 .instrument-studio-container.is-browser {
-  width: min(760px, 94vw);
+  width: min(860px, 95vw);
 }
 
 .instrument-studio-container.is-piano {
   width: min(860px, 95vw);
+}
+
+.instrument-studio-container.is-soundfont {
+  width: min(920px, 95vw);
 }
 
 .instrument-studio-container.is-synth {
@@ -871,4 +880,715 @@
 .channel-inst-swap-btn:hover {
   background: rgba(255, 255, 255, 0.09);
   color: #fff;
+}
+
+/* ============================================================================
+   PHOSPHOR SAMPLER (SOUNDFONT) — OPEN-CANVAS VST EDITOR
+   ============================================================================ */
+
+.instrument-studio-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: rgba(13, 10, 22, 0.88);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #fbbf24;
+  border: 2px dashed rgba(245, 158, 11, 0.55);
+  border-radius: 11px;
+  pointer-events: none;
+}
+
+.instrument-studio-drop-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: #fef3c7;
+}
+
+.instrument-studio-drop-sub {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  color: #b4a9cc;
+}
+
+.sf-lazy-fallback {
+  height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #b7aed0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.82rem;
+}
+
+.sf-vst-canvas {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sf-subbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sf-active-patch-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 320px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.8rem;
+  color: #9e95b8;
+}
+
+.sf-active-patch-readout.has-patch {
+  color: #f4effd;
+}
+
+.sf-patch-code-tag {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.66rem;
+  color: #fbbf24;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.14);
+  flex-shrink: 0;
+}
+
+.sf-patch-active-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-patch-empty-label {
+  font-size: 0.76rem;
+  color: #7d7496;
+}
+
+.sf-upload-pill-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(245, 158, 11, 0.36);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fcd34d;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.12s ease;
+}
+
+.sf-upload-pill-btn:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.72);
+  color: #fff;
+}
+
+.sf-upload-pill-btn:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.instrument-studio-icon-btn.is-sf-active {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+}
+
+.instrument-studio-icon-btn.is-sf-audition {
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.instrument-studio-icon-btn.is-sf-audition:hover:not(:disabled) {
+  border-color: rgba(245, 158, 11, 0.78);
+  background: rgba(245, 158, 11, 0.22);
+  color: #fff;
+}
+
+/* Estado vacío abierto */
+.sf-empty-open-canvas {
+  min-height: 248px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.sf-empty-drop-trigger {
+  width: min(440px, 100%);
+  padding: 30px 24px;
+  border-radius: 10px;
+  border: 1px dashed rgba(245, 158, 11, 0.34);
+  background: rgba(245, 158, 11, 0.035);
+  color: #fcd34d;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.sf-empty-drop-trigger:hover {
+  border-color: rgba(245, 158, 11, 0.68);
+  background: rgba(245, 158, 11, 0.08);
+  transform: translateY(-1px);
+}
+
+.sf-empty-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #f3effc;
+}
+
+.sf-empty-sub {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.66rem;
+  color: #8f86a6;
+}
+
+/* Browser abierto de 2 columnas (Bancos | Patches) */
+.sf-browser-open {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  height: 262px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  min-height: 0;
+}
+
+.sf-banks-col {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  gap: 8px;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  min-height: 0;
+}
+
+.sf-banks-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 2px;
+}
+
+.sf-bank-row {
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.sf-bank-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.sf-bank-row.is-selected {
+  background: rgba(245, 158, 11, 0.11);
+  border-color: rgba(245, 158, 11, 0.36);
+}
+
+.sf-bank-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sf-bank-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #ece6fa;
+}
+
+.sf-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-bank-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.8);
+  flex-shrink: 0;
+}
+
+.sf-bank-del-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: #8f86a6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.sf-bank-row:hover .sf-bank-del-btn,
+.sf-bank-del-btn:focus-visible {
+  opacity: 1;
+}
+
+.sf-bank-del-btn:hover {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.sf-bank-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.6rem;
+  color: #847b9c;
+}
+
+/* Patches */
+.sf-patches-col {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sf-patches-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sf-search-field {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.sf-search-ic {
+  position: absolute;
+  left: 9px;
+  color: #7d7496;
+  pointer-events: none;
+}
+
+.sf-search-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 26px 0 28px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(9, 7, 15, 0.65);
+  color: #f0eafb;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.76rem;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+
+.sf-search-input:focus {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.sf-search-clear-btn {
+  position: absolute;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
+  color: #9e95b8;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.sf-bank-filter-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.sf-filter-chip {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: #9b92b3;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.62rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.12s ease;
+}
+
+.sf-filter-chip:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sf-filter-chip.active {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+}
+
+.sf-missing-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+}
+
+.sf-missing-reload-btn {
+  margin-left: auto;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 4px;
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  background: rgba(245, 158, 11, 0.22);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sf-patches-list {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  align-content: start;
+  gap: 4px;
+  padding-right: 2px;
+}
+
+.sf-patch-item {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.02);
+  color: #d6cee8;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: background 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+}
+
+.sf-patch-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.sf-patch-item.is-active {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fef3c7;
+}
+
+.sf-patch-item-num {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.62rem;
+  color: #8f86a6;
+  flex-shrink: 0;
+}
+
+.sf-patch-item.is-active .sf-patch-item-num {
+  color: #fbbf24;
+}
+
+.sf-patch-item-name {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-show-more-btn {
+  grid-column: 1 / -1;
+  height: 28px;
+  margin-top: 4px;
+  border-radius: 5px;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #a89fc0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.sf-show-more-btn:hover {
+  color: #fff;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.sf-patches-empty {
+  grid-column: 1 / -1;
+  padding: 28px 0;
+  text-align: center;
+  color: #7d7496;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.78rem;
+}
+
+/* Strip inferior de knobs (AMP · CHORUS · REVERB) */
+.sf-vst-controls-open {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 0.78fr;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  transition: opacity 0.14s ease;
+}
+
+.sf-vst-controls-open.is-disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.sf-vst-controls-open .vst-open-col {
+  padding: 12px 16px;
+}
+
+.sf-vst-controls-open .vst-open-col + .vst-open-col {
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.sf-knobs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+  margin-top: 6px;
+  transition: opacity 0.14s ease;
+}
+
+.sf-knobs-row.is-bypassed {
+  opacity: 0.48;
+}
+
+.sf-fx-toggle-chip {
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: transparent;
+  color: #847b9c;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.58rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.sf-fx-toggle-chip.active {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+.sf-transpose-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.sf-transpose-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  color: #8f86a6;
+}
+
+.sf-transpose-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sf-step-btn {
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: #b7aed0;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.62rem;
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.sf-step-btn:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fff;
+}
+
+.sf-transpose-val {
+  min-width: 30px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fcd34d;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Mini teclado 2 octavas (C3-C5) */
+.sf-mini-keyboard-strip {
+  padding: 10px 16px 12px;
+  background: rgba(9, 7, 15, 0.45);
+  display: flex;
+  justify-content: center;
+}
+
+.sf-mini-keyboard {
+  position: relative;
+  display: flex;
+  height: 50px;
+  width: min(640px, 100%);
+  user-select: none;
+}
+
+.sf-mini-keyboard.disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.sf-kb-key.white {
+  flex: 1;
+  height: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(180deg, #e7e2f2 0%, #cfc7e0 100%);
+  color: #4b4263;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 3px;
+  cursor: pointer;
+  transition: background 0.06s ease;
+}
+
+.sf-kb-key.white:hover {
+  background: linear-gradient(180deg, #fff 0%, #e7e2f2 100%);
+}
+
+.sf-kb-key.white.active {
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 100%);
+  color: #1a1205;
+}
+
+.sf-kb-key.black {
+  position: relative;
+  z-index: 2;
+  width: 22px;
+  margin-left: -11px;
+  margin-right: -11px;
+  height: 62%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #251e36 0%, #120e1c 100%);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.06s ease;
+}
+
+.sf-kb-key.black:hover {
+  background: linear-gradient(180deg, #382e4f 0%, #1a1428 100%);
+}
+
+.sf-kb-key.black.active {
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+}
+
+.sf-kb-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.56rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+@media (max-width: 780px) {
+  .sf-browser-open {
+    grid-template-columns: 1fr;
+    height: auto;
+    max-height: 360px;
+  }
+  .sf-banks-col {
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    max-height: 120px;
+  }
+  .sf-vst-controls-open {
+    grid-template-columns: 1fr;
+  }
+  .sf-vst-controls-open .vst-open-col + .vst-open-col {
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
 }
