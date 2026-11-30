@@ -30,7 +30,8 @@ import {
   Check,
   Dices,
   Music,
-  ArrowLeftRight
+  ArrowLeftRight,
+  LayoutGrid
 } from 'lucide-react';
 import { toneEngine } from '../../audio/toneEngine';
 import { RotaryKnob } from './RotaryKnob';
@@ -103,10 +104,14 @@ export const SynthConfigModal: React.FC = () => {
   const isSynthModalOpen = useSongStore((state) => state.isSynthModalOpen);
   if (!isSynthModalOpen) return null;
 
-  return <SynthConfigModalContent />;
+  return <AnalogSynthEditor />;
 };
 
-const SynthConfigModalContent: React.FC = () => {
+interface AnalogSynthEditorProps {
+  onOpenBrowser?: () => void;
+}
+
+export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrowser }) => {
   const setSynthModalOpen = useSongStore((state) => state.setSynthModalOpen);
   const editingChannelId = useSongStore((state) => state.editingChannelId);
   const setChannelSynthSettings = useSongStore((state) => state.setChannelSynthSettings);
@@ -1028,8 +1033,20 @@ const SynthConfigModalContent: React.FC = () => {
           <div className="synth-header-left">
             <div className="synth-brand-tag">
               <Activity className="header-icon pulse-icon" size={15} />
-              <span>PHOSPHOR // {channelName}</span>
+              <span>PHOSPHOR-1 // {channelName}</span>
             </div>
+
+            {onOpenBrowser && (
+              <button
+                type="button"
+                className="synth-switch-instrument-btn"
+                onClick={onOpenBrowser}
+                title="Cambiar instrumento de esta pista"
+              >
+                <LayoutGrid size={11} />
+                <span>INSTRUMENTOS</span>
+              </button>
+            )}
 
             {/* SELECTOR DE PRESETS CON CUSTOMSELECT */}
             <div className="synth-preset-picker-wrap">

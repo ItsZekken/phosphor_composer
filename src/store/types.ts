@@ -10,6 +10,8 @@ import type {
   ActiveView,
   ChannelConfig,
   ChannelInstrument,
+  InstrumentId,
+  PianoSamplerSettings,
   SynthSettings,
   CRTParams,
   DrumChannel,
@@ -248,7 +250,8 @@ export interface MixerActions {
   toggleSolo: (id: string) => void;
   setChannelVolume: (id: string, volume: number) => void;
   setChannelPan: (id: string, pan: number) => void;
-  setChannelInstrument: (id: string, instrument: ChannelInstrument) => void;
+  setChannelInstrument: (id: string, instrument: ChannelInstrument | InstrumentId) => void;
+  setChannelPianoSettings: (channelId: string, settings: Partial<PianoSamplerSettings>) => void;
   setChannelOrder: (channelOrder: string[]) => void;
   reorderChannels: (fromIndex: number, toIndex: number) => void;
 }
@@ -267,9 +270,11 @@ export interface UIState {
   isKeyboardChromatic: boolean;
   keyboardCenterNote: string;
   isSynthModalOpen: boolean;
+  instrumentModalMode: 'editor' | 'browser';
   editingChannelId: string | null;
   synthSettings: SynthSettings;
   synthClipboard: SynthSettings | null;
+  pianoClipboard: PianoSamplerSettings | null;
   isCrtEnabled: boolean;
   isSettingsOpen: boolean;
   crtParams: CRTParams;
@@ -287,11 +292,15 @@ export interface UIActions {
   setKeyboardChromatic: (chromatic: boolean) => void;
   setKeyboardCenterNote: (centerNote: string) => void;
   setSynthModalOpen: (open: boolean) => void;
+  setInstrumentModalMode: (mode: 'editor' | 'browser') => void;
+  openInstrumentStudio: (channelId: string, mode?: 'editor' | 'browser') => void;
   openSynthConfigForChannel: (channelId: string) => void;
   setChannelSynthSettings: (channelId: string, settings: SynthSettings) => void;
   setSynthSettings: (settings: Partial<SynthSettings>) => void;
   copySynthSettings: (channelId?: string) => void;
   pasteSynthSettings: (channelId?: string) => boolean;
+  copyPianoSettings: (channelId?: string) => void;
+  pastePianoSettings: (channelId?: string) => boolean;
   setCrtEnabled: (enabled: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setCrtParams: (params: Partial<CRTParams>) => void;

@@ -5,11 +5,17 @@
  */
 
 import * as Tone from 'tone';
-import type { ChannelConfig, SynthSettings } from '../../../utils/typeDefinitions';
+import type { ChannelConfig, PianoSamplerSettings, SynthSettings } from '../../../utils/typeDefinitions';
 import type { MixerGraph } from './MixerGraph';
 import { PhosphorAnalogSynth } from './PhosphorAnalogSynth';
 import { normalizeSynthSettings } from './synthPresets';
-import { PianoSampler, preloadPianoBuffers } from '../pianoSampler';
+import { PianoSampler } from '../pianoSampler';
+import {
+  getChannelPianoParams,
+  getChannelSynthParams,
+  resolveChannelInstrumentId
+} from '../instruments/instrumentRegistry';
+import { instrumentAssetLoader } from '../instruments/instrumentAssetLoader';
 
 export class ChannelInstrumentManager {
   private synths = new Map<string, PhosphorAnalogSynth>();
@@ -28,6 +34,9 @@ export class ChannelInstrumentManager {
     this.currentBpm = safe;
     this.synths.forEach((synth) => {
       try { synth.setBpm?.(safe); } catch (_) {}
+    });
+    this.pianos.forEach((piano) => {
+      try { piano.setBpm(safe); } catch (_) {}
     });
   }
 
@@ -74,6 +83,7 @@ export class ChannelInstrumentManager {
     if (!piano) {
       const channelNode = this.mixerGraph.getChannelNode(channelId);
       piano = new PianoSampler(channelNode.volumeNode);
+      piano.setBpm(this.currentBpm);
       if (this.isSustainActive) {
         piano.pedalDown();
       }
@@ -98,26 +108,26 @@ export class ChannelInstrumentManager {
   public async preloadChannelInstruments(channels: Record<string, ChannelConfig>): Promise<void> {
     if (!channels) return;
 
-    // 1. Precargar buffers globales de piano si algún canal lo requiere
-    const hasAnyPiano = Object.values(channels).some((ch) => ch.instrument === 'piano');
-    if (hasAnyPiano) {
-      await preloadPianoBuffers();
-    }
+    // 1. Carga perezosa estricta: descarga SOLO los packs usados por los canales activos del proyecto
+    await instrumentAssetLoader.ensurePacksForChannels(channels);
 
     const loadPromises: Promise<unknown>[] = [];
 
-    // 2. Instanciar y precargar samplers y sintes para cada canal
+    // 2. Instanciar y sincronizar samplers y sintes únicamente para su instrumento activo
     Object.entries(channels).forEach(([channelId, config]) => {
-      if (config.instrument === 'piano') {
+      if (!config || channelId === 'master' || channelId === 'drums' || config.type === 'master' || config.type === 'drums') {
+        return;
+      }
+      const instId = resolveChannelInstrumentId(config);
+      if (instId === 'piano') {
         const piano = this.getChannelPiano(channelId);
+        piano.setSettings(getChannelPianoParams(config));
         if (!piano.loaded && !piano.isLoading) {
           loadPromises.push(piano.load());
         }
       } else {
         const synth = this.getChannelSynth(channelId);
-        if (config.synthSettings) {
-          synth.setSettings(config.synthSettings);
-        }
+        synth.setSettings(getChannelSynthParams(config));
       }
     });
 
@@ -203,6 +213,18 @@ export class ChannelInstrumentManager {
     } else {
       this.synths.forEach((synth) => {
         synth.setSettings(settings);
+      });
+    }
+  }
+
+  public updatePianoSettings(settings: Partial<PianoSamplerSettings>, channelId?: string) {
+    if (!settings) return;
+    if (channelId) {
+      const piano = this.getChannelPiano(channelId);
+      piano.setSettings(settings);
+    } else {
+      this.pianos.forEach((piano) => {
+        piano.setSettings(settings);
       });
     }
   }

@@ -153,8 +153,14 @@ export const PianoRollTrackHeader: React.FC<PianoRollTrackHeaderProps> = React.m
         <button
           type="button"
           className="physical-btn"
-          onClick={() => addPianoRollTrack()}
-          title="Añadir nueva pista de melodía"
+          onClick={() => {
+            addPianoRollTrack();
+            const created = useSongStore.getState().tracks.at(-1);
+            if (created) {
+              useSongStore.getState().openInstrumentStudio(created.channelId, 'browser');
+            }
+          }}
+          title="Añadir nueva pista de melodía y elegir instrumento"
           style={{ padding: '0 6px', height: '24px', minWidth: '24px' }}
         >
           <Plus size={13} />
@@ -231,39 +237,41 @@ export const PianoRollTrackHeader: React.FC<PianoRollTrackHeaderProps> = React.m
             </label>
           </div>
 
-          {/* Opciones de Instrumento y Sintetizador de la Pista */}
+          {/* Opciones de Instrumento de la Pista */}
           {(() => {
             const currentTrack = tracks.find((t) => t.id === colorPickerTarget.trackId);
-            const currentInst = currentTrack ? channels[currentTrack.channelId]?.instrument : 'piano';
+            const currentInst = currentTrack ? channels[currentTrack.channelId]?.instrument : 'synth';
+            const instName = currentInst === 'piano' ? 'Phosphor Grand' : 'Phosphor-1';
             return (
               <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '6px', marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
                 <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', fontWeight: 'bold', padding: '0 4px', letterSpacing: '0.05em' }}>
-                  INSTRUMENTO DE PISTA
+                  INSTRUMENTO ({instName.toUpperCase()})
                 </div>
                 <button
                   type="button"
                   className="menu-item"
                   onClick={() => {
-                    if (currentTrack) setChannelInstrument(currentTrack.channelId, 'piano');
+                    if (currentTrack) {
+                      useSongStore.getState().openInstrumentStudio(currentTrack.channelId, 'browser');
+                    }
                     setColorPickerTarget(null);
                   }}
                 >
                   <Music size={12} />
-                  <span>Piano {currentInst === 'piano' ? '✓' : ''}</span>
+                  <span>Cambiar Instrumento...</span>
                 </button>
                 <button
                   type="button"
                   className="menu-item"
                   onClick={() => {
                     if (currentTrack) {
-                      setChannelInstrument(currentTrack.channelId, 'synth');
                       openSynthConfigForChannel(currentTrack.channelId);
                     }
                     setColorPickerTarget(null);
                   }}
                 >
                   <Settings size={12} />
-                  <span>Sintetizador {currentInst === 'synth' ? '✓' : ''}</span>
+                  <span>Abrir Editor ({instName})</span>
                 </button>
                 <button
                   type="button"
@@ -274,7 +282,7 @@ export const PianoRollTrackHeader: React.FC<PianoRollTrackHeaderProps> = React.m
                   }}
                 >
                   <Copy size={12} />
-                  <span>Copiar Sonido Sintetizador</span>
+                  <span>Copiar Parche Synth</span>
                 </button>
                 <button
                   type="button"
@@ -289,7 +297,7 @@ export const PianoRollTrackHeader: React.FC<PianoRollTrackHeaderProps> = React.m
                   }}
                 >
                   <ClipboardPaste size={12} />
-                  <span>Pegar Sonido Sintetizador</span>
+                  <span>Pegar Parche Synth</span>
                 </button>
               </div>
             );

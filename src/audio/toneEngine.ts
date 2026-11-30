@@ -18,7 +18,14 @@ import { PreviewManager } from '../core/audio/engine/PreviewManager';
 import { AudioTransport } from '../core/audio/engine/AudioTransport';
 import { AudioTrackEngine } from '../core/audio/engine/AudioTrackEngine';
 import { LookaheadScheduler } from '../core/audio/lookaheadScheduler';
-import { normalizePatternChainToLinear, type ChannelConfig, type SynthSettings, type PianoRollTrack } from '../utils/typeDefinitions';
+import {
+  normalizePatternChainToLinear,
+  type ChannelConfig,
+  type PianoSamplerSettings,
+  type SynthSettings,
+  type PianoRollTrack
+} from '../utils/typeDefinitions';
+import { getChannelPianoParams, resolveChannelInstrumentId } from '../core/audio/instruments/instrumentRegistry';
 import type { PatternDef } from '../patterns/patternTypes';
 import { exportStageToMp4 } from '../core/video/stageVideoExporter';
 import { ensurePhosphorWorkletRegistered, getNativeAudioContext } from '../core/audio/worklet/PhosphorWorkletNode';
@@ -58,7 +65,12 @@ const didChannelsAudioRoutingChange = (
     const p = prev[id];
     const n = next[id];
     if (!p || !n) return true;
-    if (p.instrument !== n.instrument || p.muted !== n.muted || p.solo !== n.solo) {
+    if (
+      p.instrument !== n.instrument ||
+      p.instrumentId !== n.instrumentId ||
+      p.muted !== n.muted ||
+      p.solo !== n.solo
+    ) {
       return true;
     }
   }
@@ -653,6 +665,10 @@ class ToneEngine {
     this.instrumentManager.updateSynthSettings(settings, channelId);
   }
 
+  public updatePianoSettings(settings: Partial<PianoSamplerSettings>, channelId?: string) {
+    this.instrumentManager.updatePianoSettings(settings, channelId);
+  }
+
   public getChannelWaveformData(channelId: string, target?: Float32Array): Float32Array {
     return this.instrumentManager.getChannelWaveform(channelId, target);
   }
@@ -714,10 +730,18 @@ class ToneEngine {
       return;
     }
 
-    // Si solo cambiaron faders/pan/knobs (o undo/redo de synthSettings), no recargar todos los instrumentos
+    // Si solo cambiaron faders/pan/knobs (o undo/redo de synthSettings / pianoSettings), no recargar todos los instrumentos
     for (const [id, ch] of Object.entries(channels)) {
-      if (ch.synthSettings && prev[id]?.synthSettings !== ch.synthSettings && ch.instrument !== 'piano') {
+      const instId = resolveChannelInstrumentId(ch);
+      if (ch.synthSettings && prev[id]?.synthSettings !== ch.synthSettings && instId !== 'piano') {
         this.instrumentManager.updateSynthSettings(ch.synthSettings, id);
+      }
+      if (
+        instId === 'piano' &&
+        (prev[id]?.pianoSettings !== ch.pianoSettings ||
+          prev[id]?.instrumentParams?.piano !== ch.instrumentParams?.piano)
+      ) {
+        this.instrumentManager.updatePianoSettings(getChannelPianoParams(ch), id);
       }
     }
   }

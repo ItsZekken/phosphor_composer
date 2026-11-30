@@ -24,10 +24,9 @@ import {
   formatDb
 } from '../../core/audio/engine/audioTrackMath';
 
-const INSTRUMENT_LABELS: Record<ChannelInstrument, string> = {
-  piano: 'Piano de Cola',
-  synth: 'Sintetizador Virtual',
-  sampler: 'Sampler Batería'
+const INSTRUMENT_LABELS: Record<'piano' | 'synth', string> = {
+  piano: 'Phosphor Grand',
+  synth: 'Phosphor-1'
 };
 
 const SYNTH_DB_SCALE_MARKS = [
@@ -818,18 +817,22 @@ const ChannelStrip: React.FC<{
       ) : ch && ch.type !== 'drums' ? (
         isCompact ? (
           <div className="strip-instrument-select">
-            <span className="strip-select-static" style={{ flex: 1 }}>
-              {ch.instrument === 'piano' ? 'PIANO' : 'SYNTH'}
-            </span>
-            {ch.instrument === 'synth' && (
-              <button
-                className="strip-synth-btn"
-                onClick={() => openSynthConfigForChannel(ch.id)}
-                title="Configurar Sintetizador"
-              >
-                <Settings size={11} />
-              </button>
-            )}
+            <button
+              type="button"
+              className="strip-select-static"
+              style={{ flex: 1, background: 'transparent', border: 'none', textAlign: 'left', cursor: 'pointer', color: 'inherit', padding: 0 }}
+              onClick={() => useSongStore.getState().openInstrumentStudio(ch.id, 'browser')}
+              title="Clic para cambiar instrumento"
+            >
+              {ch.instrument === 'piano' ? 'GRAND' : 'PHOS-1'}
+            </button>
+            <button
+              className="strip-synth-btn"
+              onClick={() => openSynthConfigForChannel(ch.id)}
+              title={`Abrir editor de ${ch.instrument === 'piano' ? 'Phosphor Grand' : 'Phosphor-1'}`}
+            >
+              <Settings size={11} />
+            </button>
           </div>
         ) : (
           <div className="strip-instrument-select">
@@ -841,15 +844,13 @@ const ChannelStrip: React.FC<{
               className="strip-select"
               style={{ flex: 1 }}
             />
-            {ch.instrument === 'synth' && (
-              <button
-                className="strip-synth-btn"
-                onClick={() => openSynthConfigForChannel(ch.id)}
-                title="Configurar Sintetizador"
-              >
-                <Settings size={12} />
-              </button>
-            )}
+            <button
+              className="strip-synth-btn"
+              onClick={() => openSynthConfigForChannel(ch.id)}
+              title={`Abrir editor VST de ${ch.instrument === 'piano' ? 'Phosphor Grand' : 'Phosphor-1'}`}
+            >
+              <Settings size={12} />
+            </button>
           </div>
         )
       ) : (

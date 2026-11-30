@@ -33,7 +33,7 @@ import { liveTelemetryBus } from '../../core/audio/liveTelemetryBus';
 import { PatternMiniPreview } from './PatternMiniPreview';
 import { ContextMenuContainer } from '../ui/ContextMenuContainer';
 import { startPlaylistGroupDrag, snapPlaylistBeat } from './playlistGroupDrag';
-import { TrackLiveVuStrip, TrackMicroVolumeFader } from './trackHeaderControls';
+import { TrackHeaderMixerKnobs, TrackLiveVuStrip } from './trackHeaderControls';
 import { startTrackMSSwipe, useAnyGlobalSolo } from './trackHeaderSwipe';
 
 export const DRUM_PATTERN_DRAG_MIME = 'application/x-phosphor-drum-pattern';
@@ -63,6 +63,7 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
     setSelectedPlaylistTrack,
     setPatternRepeatOn,
     setChannelVolume,
+    setChannelPan,
     toggleMute,
     toggleSolo,
     toggleMuteDrumLane,
@@ -79,6 +80,7 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
       setSelectedPlaylistTrack: state.setSelectedPlaylistTrack,
       setPatternRepeatOn: state.setPatternRepeatOn,
       setChannelVolume: state.setChannelVolume,
+      setChannelPan: state.setChannelPan,
       toggleMute: state.toggleMute,
       toggleSolo: state.toggleSolo,
       toggleMuteDrumLane: state.toggleMuteDrumLane,
@@ -140,49 +142,8 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
           >
             {isMultiLane ? baseName : displayName}
           </span>
-        </div>
 
-        <div className="midi-header-row-bottom">
-          {isMultiLane && (
-            <span className="midi-track-type-pill" style={{ borderColor: `${DRUM_ACCENT}44`, color: DRUM_ACCENT }}>
-              C{laneIndex + 1}
-            </span>
-          )}
-          {isMultiLane && isBusMuted && laneIndex === 0 && (
-            <button
-              type="button"
-              className="drum-loop-mode-pill"
-              onClick={() => toggleMute('drums')}
-              title="Canal global de Batería silenciado en el Mixer · Clic para reactivar"
-            >
-              BUS M
-            </button>
-          )}
-          {isPatternRepeatOn && laneIndex === 0 && (
-            <button
-              type="button"
-              className="drum-loop-mode-pill"
-              onClick={() => setPatternRepeatOn(false)}
-              title={`En modo LOOP P${currentDrumPatternEdit + 1} · Clic para activar Timeline Lineal`}
-            >
-              <Repeat size={9} />
-              <span>P{currentDrumPatternEdit + 1}</span>
-            </button>
-          )}
-
-          {laneIndex === 0 ? (
-            <TrackMicroVolumeFader
-              volume={drumChannel?.volume ?? 80}
-              accent={DRUM_ACCENT}
-              muted={isSilenced}
-              compact={compact}
-              onChange={(val) => setChannelVolume('drums', val)}
-            />
-          ) : (
-            <span className="drum-parallel-sub-label">Capa paralela</span>
-          )}
-
-          <div className="midi-hover-actions">
+          <div className="midi-hover-actions-overlay">
             <button
               type="button"
               className="tracks-open-editor-btn"
@@ -212,6 +173,54 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
               </button>
             )}
           </div>
+        </div>
+
+        <div className="midi-header-row-bottom">
+          <div className="drum-header-sub-badges">
+            {isMultiLane && (
+              <span className="midi-track-type-pill" style={{ borderColor: `${DRUM_ACCENT}44`, color: DRUM_ACCENT }}>
+                C{laneIndex + 1}
+              </span>
+            )}
+            {isMultiLane && isBusMuted && laneIndex === 0 && (
+              <button
+                type="button"
+                className="drum-loop-mode-pill"
+                onClick={() => toggleMute('drums')}
+                title="Canal global de Batería silenciado en el Mixer · Clic para reactivar"
+              >
+                BUS M
+              </button>
+            )}
+            {isPatternRepeatOn && laneIndex === 0 && (
+              <button
+                type="button"
+                className="drum-loop-mode-pill"
+                onClick={() => setPatternRepeatOn(false)}
+                title={`En modo LOOP P${currentDrumPatternEdit + 1} · Clic para activar Timeline Lineal`}
+              >
+                <Repeat size={9} />
+                <span>P{currentDrumPatternEdit + 1}</span>
+              </button>
+            )}
+            {!isMultiLane && !isPatternRepeatOn && (
+              <span className="drum-parallel-sub-label">Drum Kit</span>
+            )}
+            {isMultiLane && laneIndex > 0 && (
+              <span className="drum-parallel-sub-label">Capa paralela</span>
+            )}
+          </div>
+
+          {laneIndex === 0 && (
+            <TrackHeaderMixerKnobs
+              volume={drumChannel?.volume ?? 80}
+              pan={drumChannel?.pan ?? 0}
+              accent={DRUM_ACCENT}
+              compact={compact}
+              onVolumeChange={(val) => setChannelVolume('drums', val)}
+              onPanChange={(val) => setChannelPan('drums', val)}
+            />
+          )}
         </div>
       </div>
 

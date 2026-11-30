@@ -22,7 +22,7 @@ const DrumSequencerView = React.lazy(() => import('./components/sequencer/DrumSe
 const AudioTracksView = React.lazy(() => import('./components/audio-tracks/AudioTracksView').then(m => ({ default: m.AudioTracksView })));
 const StageVisualizerView = React.lazy(() => import('./components/visualizer/StageVisualizerView').then(m => ({ default: m.StageVisualizerView })));
 const SettingsPanel = React.lazy(() => import('./components/ui/SettingsPanel').then(m => ({ default: m.SettingsPanel })));
-const SynthConfigModal = React.lazy(() => import('./components/ui/SynthConfigModal').then(m => ({ default: m.SynthConfigModal })));
+const InstrumentStudioModal = React.lazy(() => import('./components/ui/instruments/InstrumentStudioModal').then(m => ({ default: m.InstrumentStudioModal })));
 const MixerDrawer = React.lazy(() => import('./components/ui/MixerDrawer').then(m => ({ default: m.MixerDrawer })));
 
 export default function App() {
@@ -467,7 +467,7 @@ export default function App() {
 
           <Suspense fallback={null}>
             <SettingsPanel />
-            <SynthConfigModal />
+            <InstrumentStudioModal />
           </Suspense>
         </div>
       </div>

@@ -1,126 +1,146 @@
 /**
  * trackHeaderControls.tsx
- * Micro-controles visuales de cabecera para pistas 1:1:
- * - TrackMicroVolumeFader: fader horizontal táctil sincronizado 1:1 con el Mixer (doble clic = 0 dB).
+ * Controles analógicos de cabecera para pistas 1:1:
+ * - TrackHeaderMixerKnobs: pareja fija de knobs VOL y PAN conectados 1:1 al mixerSlice
+ *   (cero cambios de tamaño en hover, doble clic para reset, Shift para ajuste fino).
+ * - TrackInstrumentBadgeBtn: botón compacto de instrumento con ícono Phosphor, estado de carga
+ *   del pack y apertura directa del Instrument Studio Modal (clic = editor, clic derecho = cuadrícula).
  * - TrackLiveVuStrip: vúmetro LED de 3px a 60 FPS vía ref (cero re-renders de React).
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { Loader2 } from 'lucide-react';
 import { useSongStore } from '../../store/songStore';
 import { toneEngine } from '../../audio/toneEngine';
 import { faderToDb } from '../../core/audio/engine/MixerGraph';
+import { Knob } from '../ui/Knob';
+import { InstrumentMiniIcon } from '../ui/instruments/InstrumentArtwork';
+import { getInstrumentDefinition } from '../../core/audio/instruments/instrumentRegistry';
+import { useInstrumentPackState } from '../../core/audio/instruments/instrumentAssetLoader';
+import type { InstrumentId } from '../../utils/typeDefinitions';
 
 function formatChannelDbShort(volume: number): string {
-  if (volume <= 0) return '-∞';
+  if (volume <= 0) return '-∞ dB';
   const db = faderToDb(volume);
-  if (Math.abs(db) < 0.3) return '0dB';
-  return `${db > 0 ? '+' : ''}${Math.round(db)}dB`;
+  if (Math.abs(db) < 0.3) return '0 dB';
+  return `${db > 0 ? '+' : ''}${Math.round(db)} dB`;
 }
 
-interface TrackMicroVolumeFaderProps {
+function formatPanShort(pan: number): string {
+  if (Math.abs(pan) < 0.03) return 'Centro';
+  return pan < 0 ? `L${Math.round(-pan * 100)}%` : `R${Math.round(pan * 100)}%`;
+}
+
+interface TrackHeaderMixerKnobsProps {
   volume: number; // 0..100 (80 = 0 dB)
+  pan: number;    // -1..+1
   accent: string;
-  muted?: boolean;
   compact?: boolean;
-  onChange: (nextVolume: number) => void;
-  onReset?: () => void;
+  onVolumeChange: (nextVolume: number) => void;
+  onPanChange: (nextPan: number) => void;
 }
 
 /**
- * Fader horizontal compacto de volumen para cabeceras de pistas 1:1.
- * Arrastra para ajustar, doble clic para reiniciar a 0 dB (80%).
- * Muestra lectura dB solo durante interacción para mantener el reposo limpio.
+ * Pareja estable de knobs VOL + PAN conectados 1:1 con el Mixer (cero desplazamientos en hover).
  */
-export const TrackMicroVolumeFader: React.FC<TrackMicroVolumeFaderProps> = React.memo(({
+export const TrackHeaderMixerKnobs: React.FC<TrackHeaderMixerKnobsProps> = React.memo(({
   volume,
+  pan,
   accent,
-  muted = false,
   compact = false,
-  onChange,
-  onReset
+  onVolumeChange,
+  onPanChange
 }) => {
-  const railRef = useRef<HTMLDivElement | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-
-  const clamped = Math.max(0, Math.min(100, Number.isFinite(volume) ? volume : 80));
-
-  const computeVolFromClientX = (clientX: number): number => {
-    const rect = railRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return clamped;
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    return Math.round(ratio * 100);
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-
-    const targetEl = e.currentTarget;
-    targetEl.setPointerCapture(e.pointerId);
-    setIsDragging(true);
-
-    const initialVol = computeVolFromClientX(e.clientX);
-    onChange(initialVol);
-
-    const onMove = (me: PointerEvent) => {
-      onChange(computeVolFromClientX(me.clientX));
-    };
-
-    const onUp = (ue: PointerEvent) => {
-      targetEl.removeEventListener('pointermove', onMove);
-      targetEl.removeEventListener('pointerup', onUp);
-      targetEl.removeEventListener('pointercancel', onUp);
-      try {
-        targetEl.releasePointerCapture(ue.pointerId);
-      } catch {}
-      setIsDragging(false);
-    };
-
-    targetEl.addEventListener('pointermove', onMove);
-    targetEl.addEventListener('pointerup', onUp);
-    targetEl.addEventListener('pointercancel', onUp);
-  };
-
-  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (onReset) onReset();
-    else onChange(80);
-  };
+  const safeVol = Math.max(0, Math.min(100, Number.isFinite(volume) ? volume : 80));
+  const safePan = Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0));
+  const knobSize = compact ? 16 : 20;
 
   return (
-    <div
-      className={`track-micro-fader ${isDragging ? 'dragging' : ''} ${muted ? 'muted' : ''} ${compact ? 'compact' : ''}`}
-      onPointerDown={handlePointerDown}
-      onDoubleClick={handleDoubleClick}
-      onClick={(e) => e.stopPropagation()}
-      title={`Volumen: ${formatChannelDbShort(clamped)} · Arrastra para ajustar · Doble clic = 0 dB`}
-      role="slider"
-      aria-label="Volumen de pista"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={clamped}
-    >
-      <div ref={railRef} className="track-micro-fader-rail">
-        <div className="track-micro-fader-unity" />
-        <div
-          className="track-micro-fader-fill"
-          style={{
-            width: `${clamped}%`,
-            backgroundColor: muted ? '#6b647d' : accent
-          }}
+    <div className={`tracks-header-knobs ${compact ? 'compact' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <div
+        className="tracks-header-knob-slot"
+        title={`Volumen: ${formatChannelDbShort(safeVol)} (Doble clic = 0 dB · Shift = fino)`}
+      >
+        <Knob
+          value={safeVol}
+          min={0}
+          max={100}
+          size={knobSize}
+          accentColor={accent}
+          onChange={(v) => onVolumeChange(Math.round(v))}
+          onDoubleClick={() => onVolumeChange(80)}
         />
-        <div
-          className="track-micro-fader-thumb"
-          style={{
-            left: `${clamped}%`,
-            borderColor: muted ? '#8f87a3' : accent
-          }}
-        />
+        {!compact && <span className="tracks-header-knob-tag">V</span>}
       </div>
-      <span className="track-micro-fader-readout">{formatChannelDbShort(clamped)}</span>
+
+      <div
+        className="tracks-header-knob-slot"
+        title={`Paneo: ${formatPanShort(safePan)} (Doble clic = Centro · Shift = fino)`}
+      >
+        <Knob
+          value={safePan}
+          min={-1}
+          max={1}
+          size={knobSize}
+          bipolar
+          accentColor="#ffd875"
+          onChange={(p) => {
+            const snapped = Math.abs(p) < 0.04 ? 0 : Math.round(p * 100) / 100;
+            onPanChange(snapped);
+          }}
+          onDoubleClick={() => onPanChange(0)}
+        />
+        {!compact && <span className="tracks-header-knob-tag">P</span>}
+      </div>
     </div>
+  );
+});
+
+interface TrackInstrumentBadgeBtnProps {
+  instrumentId: InstrumentId;
+  compact?: boolean;
+  onOpenEditor: () => void;
+  onOpenBrowser: () => void;
+}
+
+/**
+ * Botón compacto de Instrumento en la cabecera de pista.
+ * Clic izquierdo: abre el editor VST del instrumento activo.
+ * Clic derecho: salta directo a la cuadrícula visual para cambiar de instrumento.
+ */
+export const TrackInstrumentBadgeBtn: React.FC<TrackInstrumentBadgeBtnProps> = React.memo(({
+  instrumentId,
+  compact = false,
+  onOpenEditor,
+  onOpenBrowser
+}) => {
+  const def = getInstrumentDefinition(instrumentId);
+  const packState = useInstrumentPackState(def.packId);
+  const isLoading = packState.status === 'loading';
+
+  return (
+    <button
+      type="button"
+      className={`track-instrument-pill-btn ${isLoading ? 'is-loading' : ''} ${compact ? 'compact' : ''}`}
+      style={{ '--inst-accent': def.accentColor } as React.CSSProperties}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpenEditor();
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onOpenBrowser();
+      }}
+      title={`${def.name} (${def.tagline}) · Clic: abrir editor · Clic derecho: cambiar instrumento`}
+    >
+      {isLoading ? (
+        <Loader2 size={11} className="track-inst-spin" />
+      ) : (
+        <InstrumentMiniIcon instrumentId={instrumentId} size={compact ? 10 : 12} color={def.accentColor} />
+      )}
+      <span className="track-instrument-pill-label">{def.shortName}</span>
+    </button>
   );
 });
 

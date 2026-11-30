@@ -1,5 +1,7 @@
 import type { SliceCreator, UIState, UIActions } from '../types';
 import { DEFAULT_SYNTH_SETTINGS, normalizeSynthSettings } from '../../core/audio/engine/synthPresets';
+import { normalizePianoSettings } from '../../core/audio/instruments/pianoPresets';
+import { getChannelPianoParams } from '../../core/audio/instruments/instrumentRegistry';
 import type { CRTParams } from '../../utils/typeDefinitions';
 
 export const FIXED_CRT_PARAMS: CRTParams = {
@@ -59,9 +61,11 @@ export const initialUIState: UIState = {
   isKeyboardChromatic: savedSettings.isKeyboardChromatic !== undefined ? savedSettings.isKeyboardChromatic : false,
   keyboardCenterNote: savedSettings.keyboardCenterNote || 'C4',
   isSynthModalOpen: false,
+  instrumentModalMode: 'editor',
   editingChannelId: 'chords',
   synthSettings: { ...DEFAULT_SYNTH_SETTINGS },
   synthClipboard: null,
+  pianoClipboard: null,
   isCrtEnabled: savedSettings.isCrtEnabled === true, // Default OFF (false)
   isSettingsOpen: false,
   crtParams: { ...FIXED_CRT_PARAMS }
@@ -99,9 +103,17 @@ export const createUISlice: SliceCreator<UIState & UIActions> = (set, get) => ({
     set({ keyboardCenterNote });
   },
   setSynthModalOpen: (isSynthModalOpen) => set({ isSynthModalOpen }),
+  setInstrumentModalMode: (instrumentModalMode) => set({ instrumentModalMode }),
+
+  openInstrumentStudio: (channelId, mode = 'editor') => set({
+    editingChannelId: channelId,
+    instrumentModalMode: mode,
+    isSynthModalOpen: true
+  }),
 
   openSynthConfigForChannel: (channelId) => set({
     editingChannelId: channelId,
+    instrumentModalMode: 'editor',
     isSynthModalOpen: true
   }),
 
@@ -114,7 +126,11 @@ export const createUISlice: SliceCreator<UIState & UIActions> = (set, get) => ({
         ...state.channels,
         [channelId]: {
           ...ch,
-          synthSettings: normalized
+          synthSettings: normalized,
+          instrumentParams: {
+            ...(ch.instrumentParams || {}),
+            synth: normalized
+          }
         }
       }
     };
@@ -146,13 +162,37 @@ export const createUISlice: SliceCreator<UIState & UIActions> = (set, get) => ({
         [targetId]: {
           ...s.channels[targetId],
           instrument: 'synth',
-          synthSettings: pasted
+          instrumentId: 'synth',
+          synthSettings: pasted,
+          instrumentParams: {
+            ...(s.channels[targetId].instrumentParams || {}),
+            synth: pasted
+          }
         }
       }
     }));
     import('../../audio/toneEngine').then((mod) => {
       mod.toneEngine.updateSynthSettings(pasted, targetId);
     }).catch(() => {});
+    return true;
+  },
+
+  copyPianoSettings: (channelId) => set((state) => {
+    const targetId = channelId || state.editingChannelId || 'chords';
+    const ch = state.channels[targetId];
+    const source = getChannelPianoParams(ch);
+    return { pianoClipboard: JSON.parse(JSON.stringify(source)) };
+  }),
+
+  pastePianoSettings: (channelId) => {
+    const state = get();
+    if (!state.pianoClipboard) return false;
+    const targetId = channelId || state.editingChannelId || 'chords';
+    const ch = state.channels[targetId];
+    if (!ch) return false;
+    const pasted = normalizePianoSettings(JSON.parse(JSON.stringify(state.pianoClipboard)));
+    state.setChannelInstrument(targetId, 'piano');
+    state.setChannelPianoSettings(targetId, pasted);
     return true;
   },
 

@@ -66,6 +66,7 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
       name: trackName,
       type: 'melody',
       instrument: 'synth',
+      instrumentId: 'synth',
       volume: 80,
       pan: 0,
       muted: false,

@@ -26,8 +26,13 @@ import { roundBeat } from '../../core/audio/melodyRegionUtils';
 import { toneEngine } from '../../audio/toneEngine';
 import { ContextMenuContainer } from '../ui/ContextMenuContainer';
 import { startPlaylistGroupDrag, snapPlaylistBeat } from './playlistGroupDrag';
-import { TrackLiveVuStrip, TrackMicroVolumeFader } from './trackHeaderControls';
+import {
+  TrackHeaderMixerKnobs,
+  TrackInstrumentBadgeBtn,
+  TrackLiveVuStrip
+} from './trackHeaderControls';
 import { startTrackMSSwipe, useAnyGlobalSolo } from './trackHeaderSwipe';
+import { resolveChannelInstrumentId } from '../../core/audio/instruments/instrumentRegistry';
 
 export const CHORD_DRAG_MIME = 'application/x-phosphor-chord';
 
@@ -43,9 +48,10 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
     selectedPlaylistTrack,
     setSelectedPlaylistTrack,
     setChannelVolume,
+    setChannelPan,
     toggleMute,
     toggleSolo,
-    openSynthConfigForChannel,
+    openInstrumentStudio,
     jumpToHarmonyEditor
   } = useSongStore(
     useShallow((state) => ({
@@ -53,9 +59,10 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
       selectedPlaylistTrack: state.selectedPlaylistTrack,
       setSelectedPlaylistTrack: state.setSelectedPlaylistTrack,
       setChannelVolume: state.setChannelVolume,
+      setChannelPan: state.setChannelPan,
       toggleMute: state.toggleMute,
       toggleSolo: state.toggleSolo,
-      openSynthConfigForChannel: state.openSynthConfigForChannel,
+      openInstrumentStudio: state.openInstrumentStudio,
       jumpToHarmonyEditor: state.jumpToHarmonyEditor
     }))
   );
@@ -66,7 +73,7 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
   const isSolo = Boolean(chordChannel?.solo);
   const isSoloDimmed = anyGlobalSolo && !isSolo;
   const isSilenced = isMuted || isSoloDimmed;
-  const instLabel = chordChannel?.instrument === 'piano' ? 'PNO' : 'SYN';
+  const instrumentId = resolveChannelInstrumentId(chordChannel);
   const accent = HARMONY_ACCENT;
   const msTarget = { kind: 'channel' as const, channelId: 'chords' };
 
@@ -93,38 +100,8 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
           >
             {chordChannel?.name || 'Acordes'}
           </span>
-        </div>
 
-        <div className="midi-header-row-bottom">
-          <button
-            type="button"
-            className="midi-track-type-pill clickable-pill"
-            style={{ borderColor: `${accent}44`, color: accent }}
-            onClick={() => {
-              if (chordChannel?.instrument !== 'piano') {
-                openSynthConfigForChannel('chords');
-              } else {
-                jumpToHarmonyEditor();
-              }
-            }}
-            title={
-              chordChannel?.instrument === 'piano'
-                ? 'Instrumento: Piano · Clic para abrir Chord Palette'
-                : 'Instrumento: Sintetizador · Clic para configurar Synth de Armonía'
-            }
-          >
-            {instLabel}
-          </button>
-
-          <TrackMicroVolumeFader
-            volume={chordChannel?.volume ?? 80}
-            accent={accent}
-            muted={isSilenced}
-            compact={compact}
-            onChange={(val) => setChannelVolume('chords', val)}
-          />
-
-          <div className="midi-hover-actions">
+          <div className="midi-hover-actions-overlay">
             <button
               type="button"
               className="tracks-open-editor-btn"
@@ -137,6 +114,24 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
               <ExternalLink size={11} />
             </button>
           </div>
+        </div>
+
+        <div className="midi-header-row-bottom">
+          <TrackInstrumentBadgeBtn
+            instrumentId={instrumentId}
+            compact={compact}
+            onOpenEditor={() => openInstrumentStudio('chords', 'editor')}
+            onOpenBrowser={() => openInstrumentStudio('chords', 'browser')}
+          />
+
+          <TrackHeaderMixerKnobs
+            volume={chordChannel?.volume ?? 80}
+            pan={chordChannel?.pan ?? 0}
+            accent={accent}
+            compact={compact}
+            onVolumeChange={(val) => setChannelVolume('chords', val)}
+            onPanChange={(val) => setChannelPan('chords', val)}
+          />
         </div>
       </div>
 

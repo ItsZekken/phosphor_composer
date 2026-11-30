@@ -1596,6 +1596,10 @@ export const AudioTracksView: React.FC = () => {
                       e.stopPropagation();
                       if (collapsedSections.melody) toggleSectionCollapsed('melody');
                       addPianoRollTrack();
+                      const created = useSongStore.getState().tracks.at(-1);
+                      if (created) {
+                        useSongStore.getState().openInstrumentStudio(created.channelId, 'browser');
+                      }
                     }}
                     title="Añadir nueva pista de Piano Roll"
                   >

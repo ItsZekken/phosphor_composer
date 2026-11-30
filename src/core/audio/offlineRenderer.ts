@@ -19,8 +19,19 @@ import { audioBufferToWav } from '../../utils/wavEncoder';
 import { audioBufferToMp3BlobAsync, type Mp3EncodeResult } from '../../utils/mp3Encoder';
 import { audioBufferToM4aBlobAsync } from '../../utils/m4aEncoder';
 import type { PatternDef } from '../../patterns/patternTypes';
-import type { SynthSettings } from '../../utils/typeDefinitions';
-import { PIANO_URLS, preloadPianoBuffers, getSharedPianoBuffers } from './pianoSampler';
+import type { SynthSettings, PianoSamplerSettings } from '../../utils/typeDefinitions';
+import {
+  PIANO_URLS,
+  preloadPianoBuffers,
+  getSharedPianoBuffers,
+  createProceduralReverbIR
+} from './pianoSampler';
+import {
+  getChannelPianoParams,
+  resolveChannelInstrumentId
+} from './instruments/instrumentRegistry';
+import { pianoDelayDivisionToSeconds } from './instruments/pianoPresets';
+import { noteToMidi } from '../music/pitchClass';
 import { normalizeSynthSettings } from './engine/synthPresets';
 import { faderToDb } from './engine/MixerGraph';
 import { normalizeTrackDb } from './engine/audioTrackMath';
@@ -49,13 +60,17 @@ export async function renderSessionToAudioBuffer(
 
   const channels = session.mixer.channels || {};
 
-  // Resolver instrumento configurado para un canal o pista
+  // Resolver instrumento configurado para un canal o pista (retrocompatible)
   const getChannelInstrument = (channelId: string): 'piano' | 'synth' => {
     const ch = channels[channelId];
-    if (ch?.instrument === 'piano') return 'piano';
+    if (ch) return resolveChannelInstrumentId(ch);
     const track = session.tracks?.find((t) => t.channelId === channelId || t.id === channelId);
-    if ((track as any)?.instrument === 'piano') return 'piano';
+    if ((track as { instrument?: string } | undefined)?.instrument === 'piano') return 'piano';
     return 'synth';
+  };
+
+  const getPianoSettingsForChannel = (channelId: string): PianoSamplerSettings => {
+    return getChannelPianoParams(channels[channelId]);
   };
 
   // Resolver configuración de sintetizador para un canal o pista
@@ -243,53 +258,170 @@ export async function renderSessionToAudioBuffer(
       source.start(0);
     });
 
-    // 4.4. Instanciación y Programación de Samplers de Piano Acústico
-    const pianoSamplers = new Map<string, Tone.Sampler>();
-    const getPianoSampler = (channelId: string) => {
-      let sampler = pianoSamplers.get(channelId);
-      if (sampler) return sampler;
-      const chNode = getChannelNode(channelId);
+    // 4.4. Instanciación y Programación de Samplers de Piano Acústico (Paridad 1:1 con PianoSampler DSP)
+    const rawOfflineCtx = (Tone.getContext().rawContext as unknown) as BaseAudioContext;
+    const projectBpmForPiano = session.transport.bpm || 120;
 
-      if (!sharedBuffers || !(sharedBuffers as any).loaded) {
+    // Indexar muestras decodificadas una sola vez para búsqueda O(1)
+    const indexedPianoSamples: Array<{ midi: number; buffer: AudioBuffer }> = [];
+    if (sharedBuffers && (sharedBuffers as unknown as { loaded?: boolean }).loaded) {
+      for (const noteName of Object.keys(PIANO_URLS)) {
+        if (!sharedBuffers.has(noteName)) continue;
+        const toneBuf = sharedBuffers.get(noteName);
+        const rawBuf =
+          (toneBuf as unknown as { get?: () => AudioBuffer; _buffer?: AudioBuffer })?.get?.() ||
+          (toneBuf as unknown as { _buffer?: AudioBuffer })?._buffer;
+        if (rawBuf && typeof rawBuf.getChannelData === 'function') {
+          indexedPianoSamples.push({ midi: noteToMidi(noteName), buffer: rawBuf });
+        }
+      }
+      indexedPianoSamples.sort((a, b) => a.midi - b.midi);
+    }
+
+    const findNearestOfflineSample = (midi: number) => {
+      let best = indexedPianoSamples[0];
+      let minDist = Math.abs(best.midi - midi);
+      for (let i = 1; i < indexedPianoSamples.length; i++) {
+        const dist = Math.abs(indexedPianoSamples[i].midi - midi);
+        if (dist < minDist) {
+          minDist = dist;
+          best = indexedPianoSamples[i];
+        }
+      }
+      return best;
+    };
+
+    const pianoChannelBuses = new Map<string, { busInput: GainNode; settings: PianoSamplerSettings }>();
+    const getOfflinePianoChannel = (channelId: string) => {
+      const existing = pianoChannelBuses.get(channelId);
+      if (existing) return existing;
+
+      if (indexedPianoSamples.length === 0) {
         throw new Error(
           `[Exportación de Audio] Error crítico: Los buffers de piano acústico no están disponibles para el canal "${channelId}".`
         );
       }
 
-      const bufferMap: Record<string, Tone.ToneAudioBuffer> = {};
-      Object.keys(PIANO_URLS).forEach((note) => {
-        if (sharedBuffers.has(note)) {
-          bufferMap[note] = sharedBuffers.get(note);
-        }
-      });
+      const chNode = getChannelNode(channelId);
+      const settings = getPianoSettingsForChannel(channelId);
 
-      sampler = new Tone.Sampler({ urls: bufferMap }).connect(chNode.volumeNode);
-      enforceStereo(sampler);
-      pianoSamplers.set(channelId, sampler);
-      return sampler;
+      const busInput = rawOfflineCtx.createGain();
+      busInput.gain.value = 1.0;
+
+      const toneFilter = rawOfflineCtx.createBiquadFilter();
+      toneFilter.type = 'lowpass';
+      toneFilter.frequency.value = settings.tone;
+      toneFilter.Q.value = 0.7;
+      busInput.connect(toneFilter);
+
+      const masterGain = rawOfflineCtx.createGain();
+      masterGain.gain.value = settings.masterGain;
+
+      const comp = rawOfflineCtx.createDynamicsCompressor();
+      comp.threshold.value = -5;
+      comp.knee.value = 12;
+      comp.ratio.value = 8;
+      comp.attack.value = 0.002;
+      comp.release.value = 0.08;
+      comp.connect(masterGain);
+      Tone.connect(masterGain, chNode.volumeNode as unknown as Tone.InputNode);
+
+      const revMix = settings.fx.reverbMix;
+      const delMix = settings.fx.delayMix;
+
+      const dryGain = rawOfflineCtx.createGain();
+      dryGain.gain.value = Math.max(0.45, 1 - revMix * 0.35 - delMix * 0.2);
+      toneFilter.connect(dryGain);
+      dryGain.connect(comp);
+
+      if (revMix > 0.005) {
+        const revSend = rawOfflineCtx.createGain();
+        revSend.gain.value = revMix;
+        const conv = rawOfflineCtx.createConvolver();
+        conv.buffer = createProceduralReverbIR(rawOfflineCtx, settings.fx.reverbDecay);
+        toneFilter.connect(revSend);
+        revSend.connect(conv);
+        conv.connect(comp);
+      }
+
+      if (delMix > 0.005) {
+        const delSend = rawOfflineCtx.createGain();
+        delSend.gain.value = delMix;
+        const delay = rawOfflineCtx.createDelay(2.0);
+        delay.delayTime.value = Math.min(
+          1.95,
+          Math.max(0.04, pianoDelayDivisionToSeconds(settings.fx.delayTime, projectBpmForPiano))
+        );
+        const dTone = rawOfflineCtx.createBiquadFilter();
+        dTone.type = 'lowpass';
+        dTone.frequency.value = 3400;
+        const fb = rawOfflineCtx.createGain();
+        fb.gain.value = settings.fx.delayFeedback;
+        toneFilter.connect(delSend);
+        delSend.connect(delay);
+        delay.connect(dTone);
+        dTone.connect(fb);
+        fb.connect(delay);
+        dTone.connect(comp);
+      }
+
+      const entry = { busInput, settings };
+      pianoChannelBuses.set(channelId, entry);
+      return entry;
+    };
+
+    const scheduleOfflinePianoNote = (
+      channelId: string,
+      note: string,
+      durationSeconds: number,
+      timeSeconds: number,
+      velocity: number
+    ) => {
+      const { busInput, settings } = getOfflinePianoChannel(channelId);
+      const midi = noteToMidi(note);
+      const nearest = findNearestOfflineSample(midi);
+      const playbackRate = Math.pow(2, (midi - nearest.midi) / 12);
+
+      const startAt = Math.max(0, timeSeconds);
+      const dur = Math.max(0.04, durationSeconds);
+      const clampedVel = Math.max(0.05, Math.min(1.0, velocity));
+      const velExp = 0.35 + settings.dynamics * 1.35;
+      const peakGain = Math.pow(clampedVel, velExp);
+
+      const { attack, decay, sustain, release } = settings.envelope;
+      const sustainGain = Math.max(0.0001, peakGain * sustain);
+
+      const src = rawOfflineCtx.createBufferSource();
+      src.buffer = nearest.buffer;
+      src.playbackRate.value = playbackRate;
+
+      const gainNode = rawOfflineCtx.createGain();
+      gainNode.gain.setValueAtTime(0.0001, startAt);
+      gainNode.gain.linearRampToValueAtTime(peakGain, startAt + attack);
+      if (sustain < 0.995) {
+        gainNode.gain.setTargetAtTime(sustainGain, startAt + attack, Math.max(0.02, decay / 3));
+      }
+
+      const relAt = startAt + dur;
+      const releaseTau = Math.max(0.015, release / 3.4);
+      const tailStop = Math.max(0.08, release * 1.15);
+      gainNode.gain.setTargetAtTime(0, relAt, releaseTau);
+
+      src.connect(gainNode);
+      gainNode.connect(busInput);
+      src.start(startAt);
+      src.stop(relAt + tailStop);
     };
 
     if (getChannelInstrument('chords') === 'piano') {
-      const sampler = getPianoSampler('chords');
       scheduled.chordEvents.forEach((evt) => {
-        sampler.triggerAttackRelease(
-          evt.note,
-          Math.max(0.05, evt.durationSeconds),
-          evt.timeSeconds,
-          evt.velocity
-        );
+        scheduleOfflinePianoNote('chords', evt.note, evt.durationSeconds, evt.timeSeconds, evt.velocity);
       });
     }
 
     scheduled.trackEvents.forEach((evt) => {
       if (getChannelInstrument(evt.channelId) === 'piano') {
-        const sampler = getPianoSampler(evt.channelId);
-        sampler.triggerAttackRelease(
-          evt.note,
-          Math.max(0.05, evt.durationSeconds),
-          evt.timeSeconds,
-          evt.velocity
-        );
+        scheduleOfflinePianoNote(evt.channelId, evt.note, evt.durationSeconds, evt.timeSeconds, evt.velocity);
       }
     });
 

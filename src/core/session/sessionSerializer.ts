@@ -18,8 +18,43 @@ import type {
 import type { NoteClass, ScaleType } from '../music';
 import { normalizePitchClass, noteToMidi } from '../music';
 import { normalizeSynthSettings } from '../audio/engine/synthPresets';
+import { normalizePianoSettings } from '../audio/instruments/pianoPresets';
+import { getInstrumentDefinition, resolveChannelInstrumentId } from '../audio/instruments/instrumentRegistry';
 import { getEffectiveDrumLaneCount, normalizePatternChainItems } from '../../utils/typeDefinitions';
 import { buildCustomSampleUrl, isCustomSampleUrl } from '../../constants/drumSamples';
+
+/**
+ * Normaliza los metadatos de instrumento y memoria de parámetros por instrumento
+ * en un canal de sesión, garantizando 100% compatibilidad con archivos legacy v1 y v2.
+ */
+function hydrateChannelInstrumentState(ch: ChannelConfig): ChannelConfig {
+  if (!ch || ch.id === 'master' || ch.id === 'drums' || ch.type === 'master' || ch.type === 'drums') {
+    return ch;
+  }
+  const instId = resolveChannelInstrumentId(ch);
+  const def = getInstrumentDefinition(instId);
+
+  const rawSynth = ch.instrumentParams?.synth || ch.synthSettings;
+  const rawPiano = ch.instrumentParams?.piano || ch.pianoSettings;
+
+  const synthSettings = rawSynth ? normalizeSynthSettings(rawSynth as any) : undefined;
+  const pianoSettings = rawPiano ? normalizePianoSettings(rawPiano as any) : undefined;
+
+  const instrumentParams: ChannelConfig['instrumentParams'] = {
+    ...(ch.instrumentParams || {}),
+    ...(synthSettings ? { synth: synthSettings } : {}),
+    ...(pianoSettings ? { piano: pianoSettings } : {})
+  };
+
+  return {
+    ...ch,
+    instrument: def.legacyInstrument,
+    instrumentId: instId,
+    ...(synthSettings ? { synthSettings } : {}),
+    ...(pianoSettings ? { pianoSettings } : {}),
+    ...(Object.keys(instrumentParams).length > 0 ? { instrumentParams } : {})
+  };
+}
 
 function normalizeSessionCustomSamples(raw: unknown): CustomDrumSample[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0) return undefined;
@@ -209,8 +244,9 @@ export function migrateLegacyToV2(raw: LegacySessionV1): { session: SessionV2; w
     Object.keys(raw.channels).forEach(chId => {
       const ch = raw.channels![chId];
       if (ch && typeof ch === 'object') {
-        const rawSynth = ch.synthSettings || (ch.instrument === 'synth' ? raw.synthSettings : undefined);
-        channels[chId] = {
+        const rawSynth = ch.synthSettings || ch.instrumentParams?.synth || (ch.instrument === 'synth' ? raw.synthSettings : undefined);
+        const rawPiano = ch.pianoSettings || ch.instrumentParams?.piano;
+        channels[chId] = hydrateChannelInstrumentState({
           id: chId,
           name: ch.name || chId,
           type: ch.type || (chId === 'master' ? 'master' : chId === 'chords' ? 'chords' : chId === 'drums' ? 'drums' : 'melody'),
@@ -222,8 +258,11 @@ export function migrateLegacyToV2(raw: LegacySessionV1): { session: SessionV2; w
             ? '#4d627d'
             : (ch.color || '#6880ad'),
           instrument: ch.instrument || 'synth',
-          synthSettings: rawSynth ? normalizeSynthSettings(rawSynth) : undefined
-        };
+          instrumentId: ch.instrumentId,
+          synthSettings: rawSynth ? normalizeSynthSettings(rawSynth) : undefined,
+          pianoSettings: rawPiano ? normalizePianoSettings(rawPiano) : undefined,
+          instrumentParams: ch.instrumentParams
+        });
       }
     });
   }
@@ -373,12 +412,12 @@ export function deserializeSession(rawInput: unknown): { session: SessionV2; war
         : [];
       parsedObj.drums.customSamples = normalizeSessionCustomSamples(parsedObj.drums.customSamples);
     }
-    // Normalizar synthSettings en todos los canales existentes para robustez total
+    // Normalizar instrumentos, synthSettings, pianoSettings e instrumentParams en todos los canales
     if (parsedObj.mixer?.channels) {
       Object.keys(parsedObj.mixer.channels).forEach((chId) => {
         const ch = parsedObj.mixer.channels[chId];
-        if (ch && ch.synthSettings) {
-          ch.synthSettings = normalizeSynthSettings(ch.synthSettings);
+        if (ch) {
+          parsedObj.mixer.channels[chId] = hydrateChannelInstrumentState(ch);
         }
       });
     }
@@ -444,17 +483,24 @@ export function serializeSession(state: any, metadataUpdates?: Partial<SessionMe
       drumTimelineViewport: state.drumTimelineViewport || { scrollLeft: 0, zoomLevel: 1.0 }
     },
     mixer: {
-      channels: {
-        ...(state.channels || DEFAULT_CHANNELS),
-        chords: {
-          ...((state.channels || DEFAULT_CHANNELS).chords),
-          instrument: (state.channels || DEFAULT_CHANNELS).chords?.instrument || (state.instrumentType === 'piano' ? 'piano' : 'synth')
-        },
-        melody: {
-          ...((state.channels || DEFAULT_CHANNELS).melody),
-          instrument: (state.channels || DEFAULT_CHANNELS).melody?.instrument || (state.instrumentType === 'piano' ? 'piano' : 'synth')
+      channels: (() => {
+        const baseChannels: Record<string, ChannelConfig> = {
+          ...(state.channels || DEFAULT_CHANNELS),
+          chords: {
+            ...((state.channels || DEFAULT_CHANNELS).chords),
+            instrument: (state.channels || DEFAULT_CHANNELS).chords?.instrument || (state.instrumentType === 'piano' ? 'piano' : 'synth')
+          },
+          melody: {
+            ...((state.channels || DEFAULT_CHANNELS).melody),
+            instrument: (state.channels || DEFAULT_CHANNELS).melody?.instrument || (state.instrumentType === 'piano' ? 'piano' : 'synth')
+          }
+        };
+        const out: Record<string, ChannelConfig> = {};
+        for (const [chId, ch] of Object.entries(baseChannels)) {
+          out[chId] = hydrateChannelInstrumentState(ch);
         }
-      },
+        return out;
+      })(),
       channelOrder: state.channelOrder || ['master', 'chords', 'melody', 'drums']
     },
     audio: {

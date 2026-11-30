@@ -1901,25 +1901,151 @@ body.is-ms-swiping * {
   align-items: center;
   min-width: 0;
   width: 100%;
-  height: 22px;
+  height: 21px;
+  position: relative;
 }
 
 .midi-track-header.compact .midi-header-row-top {
-  height: 18px;
+  height: 17px;
 }
 
 .midi-header-row-bottom {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   min-width: 0;
   width: 100%;
-  height: 18px;
+  height: 24px;
 }
 
 .midi-track-header.compact .midi-header-row-bottom {
-  height: 15px;
+  height: 19px;
+  gap: 4px;
+}
+
+/* Acciones secundarias flotantes sobre el borde derecho de Fila 1 (CERO saltos de ancho en hover) */
+.midi-hover-actions-overlay {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 14px;
+  background: linear-gradient(90deg, rgba(34, 29, 47, 0) 0%, #221d2f 32%, #221d2f 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.midi-track-header.selected .midi-hover-actions-overlay {
+  background: linear-gradient(90deg, rgba(38, 33, 54, 0) 0%, #262136 32%, #262136 100%);
+}
+
+.midi-track-header:hover .midi-hover-actions-overlay,
+.midi-track-header:focus-within .midi-hover-actions-overlay {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drum-header-sub-badges {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
+/* Botón compacto de Instrumento (ancho estable, icono Phosphor + nombre) */
+.track-instrument-pill-btn {
+  flex: 1;
+  min-width: 0;
+  max-width: 118px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--inst-accent, #a78bfa) 34%, transparent);
+  background: rgba(11, 9, 18, 0.72);
+  color: #dfd8f2;
+  display: inline-flex;
+  align-items: center;
   gap: 5px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.track-instrument-pill-btn.compact {
+  height: 17px;
+  padding: 0 5px;
+  gap: 4px;
+}
+
+.track-instrument-pill-btn:hover {
+  background: color-mix(in srgb, var(--inst-accent, #a78bfa) 14%, #141020);
+  border-color: color-mix(in srgb, var(--inst-accent, #a78bfa) 68%, transparent);
+  color: #fff;
+}
+
+.track-instrument-pill-btn.is-loading {
+  border-style: dashed;
+}
+
+.track-instrument-pill-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-instrument-pill-btn.compact .track-instrument-pill-label {
+  font-size: 0.54rem;
+}
+
+.track-inst-spin {
+  animation: trackInstSpin 0.9s linear infinite;
+  color: var(--inst-accent, #60a5fa);
+  flex-shrink: 0;
+}
+
+@keyframes trackInstSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Pareja fija de knobs VOL + PAN directos del Mixer (CERO cambios de tamaño en hover) */
+.tracks-header-knobs {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.tracks-header-knobs.compact {
+  gap: 5px;
+}
+
+.tracks-header-knob-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tracks-header-knob-tag {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.5rem;
+  font-weight: 700;
+  color: rgba(168, 159, 192, 0.52);
+  user-select: none;
+  pointer-events: none;
+  line-height: 1;
 }
 
 .midi-track-type-pill {
@@ -1990,128 +2116,6 @@ body.is-ms-swiping * {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* --- MICRO-FADER HORIZONTAL DE VOLUMEN (SINCRONIZADO 1:1 CON EL MIXER) --- */
-.track-micro-fader {
-  flex: 1;
-  min-width: 44px;
-  height: 16px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  cursor: ew-resize;
-  position: relative;
-  user-select: none;
-}
-
-.track-micro-fader.compact {
-  height: 13px;
-}
-
-.track-micro-fader-rail {
-  flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(8, 6, 14, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  position: relative;
-  overflow: visible;
-}
-
-.track-micro-fader.compact .track-micro-fader-rail {
-  height: 3px;
-}
-
-/* Muesca sutil de 0 dB (80% en escala del mixer) */
-.track-micro-fader-unity {
-  position: absolute;
-  left: 80%;
-  top: -1px;
-  bottom: -1px;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.18);
-  pointer-events: none;
-}
-
-.track-micro-fader-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 2px;
-  opacity: 0.58;
-  transition: opacity 0.12s ease;
-  pointer-events: none;
-}
-
-.track-micro-fader:hover .track-micro-fader-fill,
-.track-micro-fader.dragging .track-micro-fader-fill {
-  opacity: 0.92;
-}
-
-.track-micro-fader-thumb {
-  position: absolute;
-  top: 50%;
-  width: 7px;
-  height: 9px;
-  transform: translate(-50%, -50%) scale(0.75);
-  border-radius: 2px;
-  background: #ede8f7;
-  border: 1px solid;
-  opacity: 0;
-  transition: opacity 0.12s ease, transform 0.12s ease;
-  pointer-events: none;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
-}
-
-.track-micro-fader:hover .track-micro-fader-thumb,
-.track-micro-fader.dragging .track-micro-fader-thumb {
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
-}
-
-.track-micro-fader-readout {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.54rem;
-  color: #b7aed0;
-  width: 0;
-  overflow: hidden;
-  text-align: right;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s ease, width 0.14s ease;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.track-micro-fader:hover .track-micro-fader-readout,
-.track-micro-fader.dragging .track-micro-fader-readout {
-  opacity: 1;
-  width: 28px;
-}
-
-.track-micro-fader.dragging .track-micro-fader-readout {
-  color: #ffd875;
-}
-
-/* Acciones secundarias (Abrir editor / Borrar) ancladas a la derecha de Fila 2, solo en hover */
-.midi-hover-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  opacity: 0;
-  width: 0;
-  overflow: hidden;
-  flex-shrink: 0;
-  transition: opacity 0.12s ease, width 0.14s ease;
-}
-
-.midi-track-header:hover .midi-hover-actions,
-.midi-track-header:focus-within .midi-hover-actions {
-  opacity: 1;
-  width: auto;
-  overflow: visible;
 }
 
 .tracks-open-editor-btn {

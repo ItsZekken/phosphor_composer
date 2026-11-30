@@ -1,5 +1,13 @@
 import type { SliceCreator, MixerState, MixerActions } from '../types';
-import type { ChannelConfig } from '../../utils/typeDefinitions';
+import type { ChannelConfig, InstrumentId } from '../../utils/typeDefinitions';
+import {
+  getChannelPianoParams,
+  getChannelSynthParams,
+  getInstrumentDefinition,
+  resolveChannelInstrumentId
+} from '../../core/audio/instruments/instrumentRegistry';
+import { normalizePianoSettings } from '../../core/audio/instruments/pianoPresets';
+import { instrumentAssetLoader } from '../../core/audio/instruments/instrumentAssetLoader';
 
 export const DEFAULT_CHANNELS: Record<string, ChannelConfig> = {
   master: {
@@ -72,10 +80,88 @@ export const createMixerSlice: SliceCreator<MixerState & MixerActions> = (set, g
   setChannelPan: (id, pan) => get().updateChannel(id, { pan }),
 
   setChannelInstrument: (id, instrument) => {
-    get().updateChannel(id, { instrument });
-    if (id === 'chords' && (instrument === 'piano' || instrument === 'synth')) {
-      set({ instrumentType: instrument });
-    }
+    const nextId: InstrumentId = instrument === 'piano' ? 'piano' : 'synth';
+    const def = getInstrumentDefinition(nextId);
+
+    set((state) => {
+      const existing = state.channels[id];
+      if (!existing) return state;
+
+      const prevId = resolveChannelInstrumentId(existing);
+      const nextParams = { ...(existing.instrumentParams || {}) };
+
+      // Memorizar el estado del instrumento anterior antes de cambiar
+      if (prevId === 'synth' && existing.synthSettings) {
+        nextParams.synth = existing.synthSettings;
+      } else if (prevId === 'piano' && existing.pianoSettings) {
+        nextParams.piano = existing.pianoSettings;
+      }
+
+      // Restaurar los ajustes previos del nuevo instrumento si existían
+      const restoredSynth =
+        nextParams.synth || existing.synthSettings || (nextId === 'synth' ? getChannelSynthParams(existing) : undefined);
+      const restoredPiano =
+        nextParams.piano || existing.pianoSettings || (nextId === 'piano' ? getChannelPianoParams(existing) : undefined);
+
+      if (nextId === 'synth' && restoredSynth) nextParams.synth = restoredSynth;
+      if (nextId === 'piano' && restoredPiano) nextParams.piano = restoredPiano;
+
+      const updatedChannel: ChannelConfig = {
+        ...existing,
+        instrument: def.legacyInstrument,
+        instrumentId: nextId,
+        ...(restoredSynth ? { synthSettings: restoredSynth } : {}),
+        ...(restoredPiano ? { pianoSettings: restoredPiano } : {}),
+        instrumentParams: nextParams
+      };
+
+      const nextState: Partial<typeof state> = {
+        channels: { ...state.channels, [id]: updatedChannel }
+      };
+      if (id === 'chords' && (nextId === 'piano' || nextId === 'synth')) {
+        nextState.instrumentType = nextId;
+      }
+      return nextState;
+    });
+
+    // Descarga perezosa bajo demanda solo si el instrumento requiere pack de muestras
+    instrumentAssetLoader.ensureInstrumentLoaded(nextId).catch(() => {});
+  },
+
+  setChannelPianoSettings: (channelId, settings) => {
+    const existing = get().channels[channelId];
+    if (!existing) return;
+    const current = getChannelPianoParams(existing);
+    const merged = normalizePianoSettings({
+      ...current,
+      ...settings,
+      envelope: settings.envelope ? { ...current.envelope, ...settings.envelope } : current.envelope,
+      fx: settings.fx ? { ...current.fx, ...settings.fx } : current.fx
+    });
+
+    set((state) => {
+      const ch = state.channels[channelId];
+      if (!ch) return state;
+      return {
+        channels: {
+          ...state.channels,
+          [channelId]: {
+            ...ch,
+            pianoSettings: merged,
+            instrumentParams: {
+              ...(ch.instrumentParams || {}),
+              piano: merged
+            }
+          }
+        }
+      };
+    });
+
+    import('../../audio/toneEngine')
+      .then((mod) => {
+        mod.toneEngine.updatePianoSettings(merged, channelId);
+      })
+      .catch(() => {});
   },
 
   setChannelOrder: (channelOrder) => set({ channelOrder }),

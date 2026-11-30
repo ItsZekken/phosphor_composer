@@ -166,6 +166,40 @@ export interface SynthSettings {
 
 export type ChannelInstrument = 'synth' | 'piano' | 'sampler';
 
+/**
+ * Identificador canónico y escalable de instrumentos registrados en Phosphor.
+ * Preparado para crecer con sintes dedicados o samplers adicionales sin romper compatibilidad.
+ */
+export type InstrumentId = 'piano' | 'synth';
+
+export type PianoDelayDivision = '16n' | '8n' | '8n.' | '4n' | '4n.';
+
+export interface PianoSamplerSettings {
+  envelope: {
+    attack: number;  // 0.001 .. 0.8 s
+    decay: number;   // 0.05  .. 4.0 s
+    sustain: number; // 0.0   .. 1.0
+    release: number; // 0.05  .. 3.5 s
+  };
+  tone: number;        // 600 .. 16000 Hz (brillo / filtro pasa-bajos)
+  dynamics: number;    // 0.2 .. 1.0 (sensibilidad a la velocidad)
+  masterGain: number;  // 0.25 .. 1.75 (default 1.0 = 0 dB)
+  fx: {
+    reverbMix: number;            // 0 .. 0.85
+    reverbDecay: number;          // 0.4 .. 5.5 s
+    delayMix: number;             // 0 .. 0.7
+    delayTime: PianoDelayDivision;
+    delayFeedback: number;        // 0 .. 0.72
+  };
+  presetName?: string;
+}
+
+export interface ChannelInstrumentParamsMap {
+  synth?: SynthSettings;
+  piano?: PianoSamplerSettings;
+  [instrumentId: string]: unknown;
+}
+
 export interface MelodyRegion {
   id: string;
   startBeat: number;
@@ -211,12 +245,17 @@ export interface ChannelConfig {
   name: string; // Ej: 'Master', 'Armonía', 'Melodía'
   type: 'master' | 'chord' | 'chords' | 'melody' | 'drums' | 'bass' | 'synth';
   instrument: ChannelInstrument;
+  /** ID canónico del instrumento en INSTRUMENT_REGISTRY (retrocompatible con `instrument`) */
+  instrumentId?: InstrumentId;
   volume: number; // 0 a 100 (80 es nominal 0 dB)
   pan: number; // -1.0 (L) a +1.0 (R)
   muted: boolean;
   solo: boolean;
   color: string;
   synthSettings?: SynthSettings;
+  pianoSettings?: PianoSamplerSettings;
+  /** Memoria escalable de ajustes por instrumento para recordar cada uno al cambiar */
+  instrumentParams?: ChannelInstrumentParamsMap;
 }
 
 export interface DrumStep {
