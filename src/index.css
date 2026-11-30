@@ -359,7 +359,7 @@ body {
 .view-toggle-container {
   display: flex;
   background-color: #1e1a26;
-  padding: 0.5rem 1.5rem;
+  padding: 0.3rem 0.9rem;
   gap: 10px;
   border-bottom: 2px solid #14111a;
   align-items: center;
@@ -452,14 +452,14 @@ body {
 .app-main {
   flex: 1;
   overflow: hidden;
-  padding: 1.5rem;
+  padding: 0.3rem 0.75rem 0.45rem;
 }
 
 /* Chord Player View */
 .chord-player-view {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 0.85rem;
   height: 100%;
 }
 
