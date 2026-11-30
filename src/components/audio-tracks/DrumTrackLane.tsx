@@ -33,6 +33,8 @@ import { liveTelemetryBus } from '../../core/audio/liveTelemetryBus';
 import { PatternMiniPreview } from './PatternMiniPreview';
 import { ContextMenuContainer } from '../ui/ContextMenuContainer';
 import { startPlaylistGroupDrag, snapPlaylistBeat } from './playlistGroupDrag';
+import { TrackLiveVuStrip, TrackMicroVolumeFader } from './trackHeaderControls';
+import { startTrackMSSwipe, useAnyGlobalSolo } from './trackHeaderSwipe';
 
 export const DRUM_PATTERN_DRAG_MIME = 'application/x-phosphor-drum-pattern';
 
@@ -60,6 +62,7 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
     selectedPlaylistTrack,
     setSelectedPlaylistTrack,
     setPatternRepeatOn,
+    setChannelVolume,
     toggleMute,
     toggleSolo,
     toggleMuteDrumLane,
@@ -75,6 +78,7 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
       selectedPlaylistTrack: state.selectedPlaylistTrack,
       setSelectedPlaylistTrack: state.setSelectedPlaylistTrack,
       setPatternRepeatOn: state.setPatternRepeatOn,
+      setChannelVolume: state.setChannelVolume,
       toggleMute: state.toggleMute,
       toggleSolo: state.toggleSolo,
       toggleMuteDrumLane: state.toggleMuteDrumLane,
@@ -83,6 +87,7 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
     }))
   );
 
+  const anyGlobalSolo = useAnyGlobalSolo();
   const laneClipCount = useMemo(
     () =>
       normalizePatternChainToLinear(patternChain).filter((c) => c.laneIndex === laneIndex).length,
@@ -95,8 +100,14 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
   const isMultiLane = laneCount > 1;
   const isEffectivelyMuted = isBusMuted || isLaneMuted;
   const isSolo = Boolean(drumChannel?.solo);
+  const isSoloDimmed = anyGlobalSolo && !isSolo;
+  const isSilenced = isEffectivelyMuted || isSoloDimmed;
   const baseName = drumChannel?.name || 'Batería';
   const displayName = isMultiLane ? `${baseName} · C${laneIndex + 1}` : baseName;
+  const muteActive = isMultiLane ? isLaneMuted : isBusMuted;
+  const msTarget = isMultiLane
+    ? { kind: 'drum-lane' as const, laneIndex }
+    : { kind: 'channel' as const, channelId: 'drums' };
 
   const handleMuteToggle = () => {
     if (isMultiLane) {
@@ -108,7 +119,10 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
 
   return (
     <div
-      className={`audio-track-header midi-track-header drum-track-header ${isSelected ? 'selected' : ''} ${isEffectivelyMuted ? 'is-muted' : ''} ${compact ? 'compact' : ''}`}
+      className={`audio-track-header midi-track-header drum-track-header ${isSelected ? 'selected' : ''} ${isEffectivelyMuted ? 'is-muted' : ''} ${isSolo ? 'is-soloed' : ''} ${isSoloDimmed ? 'is-solo-dimmed' : ''} ${compact ? 'compact' : ''}`}
+      data-ms-kind={isMultiLane ? 'drum-lane' : 'channel'}
+      data-ms-id={isMultiLane ? String(laneIndex) : 'drums'}
+      data-row-key={`drums:${laneIndex}`}
       onClick={() => setSelectedPlaylistTrack({ kind: 'drums', laneIndex })}
       onDoubleClick={() => jumpToDrumEditor(currentDrumPatternEdit)}
       style={{ '--channel-color': DRUM_ACCENT } as React.CSSProperties}
@@ -116,97 +130,135 @@ export const DrumTrackHeader: React.FC<DrumTrackHeaderProps> = ({
     >
       <div className="audio-track-color-strip" style={{ backgroundColor: DRUM_ACCENT }} />
 
-      <div className="midi-header-main" onClick={(e) => e.stopPropagation()}>
-        {isMultiLane && (
-          <span className="midi-track-type-pill" style={{ borderColor: `${DRUM_ACCENT}44`, color: DRUM_ACCENT }}>
-            C{laneIndex + 1}
+      <div className="midi-header-stack" onClick={(e) => e.stopPropagation()}>
+        <div className="midi-header-row-top">
+          <span
+            className="tracks-fixed-name"
+            onClick={() => setSelectedPlaylistTrack({ kind: 'drums', laneIndex })}
+            onDoubleClick={() => jumpToDrumEditor(currentDrumPatternEdit)}
+            title={displayName}
+          >
+            {isMultiLane ? baseName : displayName}
           </span>
-        )}
-        <span className="tracks-fixed-name" onDoubleClick={() => jumpToDrumEditor(currentDrumPatternEdit)}>
-          {isMultiLane ? baseName : displayName}
-        </span>
-        {isMultiLane && isBusMuted && laneIndex === 0 && (
-          <button
-            type="button"
-            className="drum-loop-mode-pill"
-            onClick={() => toggleMute('drums')}
-            title="Canal global de Batería silenciado en el Mixer · Clic para reactivar"
-          >
-            BUS M
-          </button>
-        )}
-        {isPatternRepeatOn && laneIndex === 0 && (
-          <button
-            type="button"
-            className="drum-loop-mode-pill"
-            onClick={() => setPatternRepeatOn(false)}
-            title={`En modo LOOP P${currentDrumPatternEdit + 1} · Clic para activar Timeline Lineal`}
-          >
-            <Repeat size={9} />
-            <span>P{currentDrumPatternEdit + 1}</span>
-          </button>
-        )}
-      </div>
+        </div>
 
-      <div className="midi-track-right-controls" onClick={(e) => e.stopPropagation()}>
-        <div className="midi-hover-actions">
-          <button
-            type="button"
-            className="tracks-open-editor-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              jumpToDrumEditor(currentDrumPatternEdit);
-            }}
-            title="Abrir en Drum Sequencer (Alt+3)"
-          >
-            <ExternalLink size={11} />
-          </button>
+        <div className="midi-header-row-bottom">
           {isMultiLane && (
+            <span className="midi-track-type-pill" style={{ borderColor: `${DRUM_ACCENT}44`, color: DRUM_ACCENT }}>
+              C{laneIndex + 1}
+            </span>
+          )}
+          {isMultiLane && isBusMuted && laneIndex === 0 && (
             <button
               type="button"
-              className="audio-track-delete-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (laneClipCount > 0 && onRequestDeleteLane) {
-                  onRequestDeleteLane(laneIndex, laneClipCount);
-                } else {
-                  removeDrumLane(laneIndex);
-                }
-              }}
-              title={`Eliminar capa de batería C${laneIndex + 1}`}
+              className="drum-loop-mode-pill"
+              onClick={() => toggleMute('drums')}
+              title="Canal global de Batería silenciado en el Mixer · Clic para reactivar"
             >
-              <Trash2 size={11} />
+              BUS M
             </button>
           )}
-        </div>
+          {isPatternRepeatOn && laneIndex === 0 && (
+            <button
+              type="button"
+              className="drum-loop-mode-pill"
+              onClick={() => setPatternRepeatOn(false)}
+              title={`En modo LOOP P${currentDrumPatternEdit + 1} · Clic para activar Timeline Lineal`}
+            >
+              <Repeat size={9} />
+              <span>P{currentDrumPatternEdit + 1}</span>
+            </button>
+          )}
 
-        <div className="tracks-ms-row">
-          <button
-            type="button"
-            className={`ms-btn ${(isMultiLane ? isLaneMuted : isBusMuted) ? 'active-mute' : ''}`}
-            onClick={handleMuteToggle}
-            title={
-              isMultiLane
-                ? isLaneMuted
-                  ? `Desmutear capa C${laneIndex + 1}`
-                  : `Silenciar capa C${laneIndex + 1}`
-                : isBusMuted
-                ? 'Desmutear Batería'
-                : 'Silenciar Batería (Mute)'
-            }
-          >
-            M
-          </button>
-          <button
-            type="button"
-            className={`ms-btn ${isSolo ? 'active-solo' : ''}`}
-            onClick={() => toggleSolo('drums')}
-            title={isSolo ? 'Desactivar Solo de Batería' : 'Aislar Batería (Solo)'}
-          >
-            S
-          </button>
+          {laneIndex === 0 ? (
+            <TrackMicroVolumeFader
+              volume={drumChannel?.volume ?? 80}
+              accent={DRUM_ACCENT}
+              muted={isSilenced}
+              compact={compact}
+              onChange={(val) => setChannelVolume('drums', val)}
+            />
+          ) : (
+            <span className="drum-parallel-sub-label">Capa paralela</span>
+          )}
+
+          <div className="midi-hover-actions">
+            <button
+              type="button"
+              className="tracks-open-editor-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                jumpToDrumEditor(currentDrumPatternEdit);
+              }}
+              title="Abrir en Drum Sequencer (Alt+3)"
+            >
+              <ExternalLink size={11} />
+            </button>
+            {isMultiLane && (
+              <button
+                type="button"
+                className="audio-track-delete-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (laneClipCount > 0 && onRequestDeleteLane) {
+                    onRequestDeleteLane(laneIndex, laneClipCount);
+                  } else {
+                    removeDrumLane(laneIndex);
+                  }
+                }}
+                title={`Eliminar capa de batería C${laneIndex + 1}`}
+              >
+                <Trash2 size={11} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      <div className="tracks-ms-stack" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className={`ms-btn ${muteActive ? 'active-mute' : ''}`}
+          onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'mute', muteActive)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleMuteToggle();
+            }
+          }}
+          title={
+            isMultiLane
+              ? isLaneMuted
+                ? `Desmutear capa C${laneIndex + 1} · Arrastra verticalmente sobre pistas`
+                : `Silenciar capa C${laneIndex + 1} · Arrastra verticalmente sobre pistas`
+              : isBusMuted
+              ? 'Desmutear Batería · Arrastra verticalmente sobre pistas'
+              : 'Silenciar Batería · Sostén y arrastra en vertical para mutear varias pistas'
+          }
+        >
+          M
+        </button>
+        <button
+          type="button"
+          className={`ms-btn ${isSolo ? 'active-solo' : ''}`}
+          onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'solo', isSolo)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleSolo('drums');
+            }
+          }}
+          title={
+            isSolo
+              ? 'Desactivar Solo de Batería · Arrastra verticalmente sobre pistas · Alt+Clic: Solo exclusivo'
+              : 'Aislar Batería · Sostén y arrastra en vertical para solear varias pistas · Alt+Clic: Solo exclusivo'
+          }
+        >
+          S
+        </button>
+      </div>
+
+      <TrackLiveVuStrip channelId="drums" accent={DRUM_ACCENT} silenced={isSilenced} />
     </div>
   );
 };
@@ -669,12 +721,15 @@ export const DrumTrackLane: React.FC<DrumTrackLaneProps> = ({
     }))
   );
 
+  const anyGlobalSolo = useAnyGlobalSolo();
   const beatsPerMeasure = getBeatsPerMeasure(timeSignature);
   const linearClips = useMemo(
     () => normalizePatternChainToLinear(patternChain).filter((c) => c.laneIndex === laneIndex),
     [patternChain, laneIndex]
   );
   const isMuted = Boolean(drumChannel?.muted) || Boolean(drumLaneMuted[laneIndex]);
+  const isSolo = Boolean(drumChannel?.solo);
+  const isSoloDimmed = anyGlobalSolo && !isSolo;
 
   const [paintGhosts, setPaintGhosts] = useState<Array<{ startBeat: number; durationBeats: number }>>([]);
   const [dropGhost, setDropGhost] = useState<{ startBeat: number; durationBeats: number; label: string; color: string } | null>(null);
@@ -832,11 +887,12 @@ export const DrumTrackLane: React.FC<DrumTrackLaneProps> = ({
 
   return (
     <div
-      className={`audio-track-lane midi-track-lane drum-track-lane ${isMuted ? 'lane-muted' : ''} ${compact ? 'compact' : ''} ${
+      className={`audio-track-lane midi-track-lane drum-track-lane ${isMuted ? 'lane-muted' : ''} ${isSolo ? 'lane-soloed' : ''} ${isSoloDimmed ? 'lane-solo-dimmed' : ''} ${compact ? 'compact' : ''} ${
         isPatternRepeatOn ? 'lane-bypassed' : ''
       } ${playlistTool === 'paint' ? 'paint-cursor' : playlistTool === 'slice' ? 'slice-cursor' : ''}`}
       data-drum-lane="true"
       data-drum-lane-index={String(laneIndex)}
+      data-row-key={`drums:${laneIndex}`}
       style={{
         width: totalWidth,
         minWidth: totalWidth,

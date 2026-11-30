@@ -47,6 +47,7 @@ import {
   type SelectedMelodyRegionRef
 } from '../../utils/typeDefinitions';
 import { generateId } from '../../utils/idGenerator';
+import { clearAllTrackMutes, clearAllTrackSolos } from './trackHeaderSwipe';
 
 interface MarqueeRect {
   x1: number;
@@ -63,6 +64,8 @@ export const AudioTracksView: React.FC = () => {
   const audioClips = useSongStore((state) => state.audioClips);
   const chordBlocks = useSongStore((state) => state.chordBlocks);
   const tracks = useSongStore((state) => state.tracks);
+  const channels = useSongStore((state) => state.channels);
+  const drumLaneMuted = useSongStore((state) => state.drumLaneMuted);
   const patternChain = useSongStore((state) => state.patternChain);
   const drumLaneCount = useSongStore((state) => state.drumLaneCount);
   const recordingRms = useSongStore((state) => state.recordingRms);
@@ -136,6 +139,72 @@ export const AudioTracksView: React.FC = () => {
     () => getEffectiveDrumLaneCount(patternChain, drumLaneCount),
     [patternChain, drumLaneCount]
   );
+
+  // Conteo global de pistas en Mute / Solo para botones de limpieza rápida en 1 clic
+  const { activeMuteCount, activeSoloCount } = useMemo(() => {
+    let mutes = 0;
+    let solos = 0;
+    if (isSongMode) {
+      const seenChannels = new Set<string>();
+      const checkCh = (id: string) => {
+        if (seenChannels.has(id)) return;
+        seenChannels.add(id);
+        const ch = channels?.[id];
+        if (!ch) return;
+        if (ch.muted) mutes++;
+        if (ch.solo) solos++;
+      };
+      checkCh('chords');
+      tracks.forEach((t) => checkCh(t.channelId));
+      if (effectiveDrumLaneCount > 1) {
+        for (let i = 0; i < effectiveDrumLaneCount; i++) {
+          if (drumLaneMuted?.[i]) mutes++;
+        }
+        if (channels?.drums?.muted) mutes++;
+        if (channels?.drums?.solo) solos++;
+      } else {
+        checkCh('drums');
+      }
+    }
+    audioTracks.forEach((tr) => {
+      if (tr.muted) mutes++;
+      if (tr.solo) solos++;
+    });
+    return { activeMuteCount: mutes, activeSoloCount: solos };
+  }, [isSongMode, channels, tracks, effectiveDrumLaneCount, drumLaneMuted, audioTracks]);
+
+  // Resaltado sincronizado Header <-> Carril sin causar re-renders de React
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const hoveredRowKeyRef = useRef<string | null>(null);
+
+  const applyRowHover = useCallback((nextKey: string | null) => {
+    if (hoveredRowKeyRef.current === nextKey) return;
+    const root = workspaceRef.current;
+    if (!root) return;
+    if (hoveredRowKeyRef.current) {
+      root
+        .querySelectorAll(`[data-row-key="${hoveredRowKeyRef.current}"]`)
+        .forEach((el) => el.classList.remove('row-hovered'));
+    }
+    hoveredRowKeyRef.current = nextKey;
+    if (nextKey) {
+      root
+        .querySelectorAll(`[data-row-key="${nextKey}"]`)
+        .forEach((el) => el.classList.add('row-hovered'));
+    }
+  }, []);
+
+  const handleWorkspacePointerOver = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const target = (e.target as HTMLElement | null)?.closest?.('[data-row-key]') as HTMLElement | null;
+      applyRowHover(target?.dataset.rowKey ?? null);
+    },
+    [applyRowHover]
+  );
+
+  const handleWorkspacePointerLeave = useCallback(() => {
+    applyRowHover(null);
+  }, [applyRowHover]);
 
   // Calcular beats totales respetando duraciones efectivas con Warp/Stretch y (en SONG) las 4 capas
   const maxContentEndBeat = useMemo(() => {
@@ -1448,7 +1517,12 @@ export const AudioTracksView: React.FC = () => {
       <AudioClipInspectorBar />
 
       {/* Espacio de trabajo de pistas */}
-      <div className="audio-workspace">
+      <div
+        ref={workspaceRef}
+        className="audio-workspace"
+        onPointerOver={handleWorkspacePointerOver}
+        onPointerLeave={handleWorkspacePointerLeave}
+      >
         {/* Paleta lateral de 3 pestañas (solo en modo SONG cuando el usuario la abre) */}
         {isSongMode && <PatternPickerSidebar />}
 
@@ -1456,7 +1530,34 @@ export const AudioTracksView: React.FC = () => {
         <div className="audio-headers-column">
           <div className="audio-headers-top-spacer">
             <span>{isSongMode ? 'PISTAS 1:1' : 'PISTAS / MEZCLA'}</span>
-            {!isSongMode && <span className="audio-headers-count">{audioTracks.length}</span>}
+            {isSongMode ? (
+              (activeMuteCount > 0 || activeSoloCount > 0) && (
+                <div className="tracks-global-ms-clear">
+                  {activeMuteCount > 0 && (
+                    <button
+                      type="button"
+                      className="tracks-global-clear-pill is-mute"
+                      onClick={clearAllTrackMutes}
+                      title={`Desmutear todas las pistas (${activeMuteCount} silenciadas)`}
+                    >
+                      M<span>{activeMuteCount}</span>
+                    </button>
+                  )}
+                  {activeSoloCount > 0 && (
+                    <button
+                      type="button"
+                      className="tracks-global-clear-pill is-solo"
+                      onClick={clearAllTrackSolos}
+                      title={`Limpiar todos los Solos (${activeSoloCount} activas)`}
+                    >
+                      S<span>{activeSoloCount}</span>
+                    </button>
+                  )}
+                </div>
+              )
+            ) : (
+              <span className="audio-headers-count">{audioTracks.length}</span>
+            )}
           </div>
           <div
             ref={headersListRef}

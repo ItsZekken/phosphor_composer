@@ -26,6 +26,8 @@ import { roundBeat } from '../../core/audio/melodyRegionUtils';
 import { toneEngine } from '../../audio/toneEngine';
 import { ContextMenuContainer } from '../ui/ContextMenuContainer';
 import { startPlaylistGroupDrag, snapPlaylistBeat } from './playlistGroupDrag';
+import { TrackLiveVuStrip, TrackMicroVolumeFader } from './trackHeaderControls';
+import { startTrackMSSwipe, useAnyGlobalSolo } from './trackHeaderSwipe';
 
 export const CHORD_DRAG_MIME = 'application/x-phosphor-chord';
 
@@ -40,28 +42,40 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
     chordChannel,
     selectedPlaylistTrack,
     setSelectedPlaylistTrack,
+    setChannelVolume,
     toggleMute,
     toggleSolo,
+    openSynthConfigForChannel,
     jumpToHarmonyEditor
   } = useSongStore(
     useShallow((state) => ({
       chordChannel: state.channels?.chords,
       selectedPlaylistTrack: state.selectedPlaylistTrack,
       setSelectedPlaylistTrack: state.setSelectedPlaylistTrack,
+      setChannelVolume: state.setChannelVolume,
       toggleMute: state.toggleMute,
       toggleSolo: state.toggleSolo,
+      openSynthConfigForChannel: state.openSynthConfigForChannel,
       jumpToHarmonyEditor: state.jumpToHarmonyEditor
     }))
   );
 
+  const anyGlobalSolo = useAnyGlobalSolo();
   const isSelected = selectedPlaylistTrack.kind === 'harmony';
   const isMuted = Boolean(chordChannel?.muted);
   const isSolo = Boolean(chordChannel?.solo);
+  const isSoloDimmed = anyGlobalSolo && !isSolo;
+  const isSilenced = isMuted || isSoloDimmed;
+  const instLabel = chordChannel?.instrument === 'piano' ? 'PNO' : 'SYN';
   const accent = HARMONY_ACCENT;
+  const msTarget = { kind: 'channel' as const, channelId: 'chords' };
 
   return (
     <div
-      className={`audio-track-header midi-track-header harmony-track-header ${isSelected ? 'selected' : ''} ${isMuted ? 'is-muted' : ''} ${compact ? 'compact' : ''}`}
+      className={`audio-track-header midi-track-header harmony-track-header ${isSelected ? 'selected' : ''} ${isMuted ? 'is-muted' : ''} ${isSolo ? 'is-soloed' : ''} ${isSoloDimmed ? 'is-solo-dimmed' : ''} ${compact ? 'compact' : ''}`}
+      data-ms-kind="channel"
+      data-ms-id="chords"
+      data-row-key="harmony"
       onClick={() => setSelectedPlaylistTrack({ kind: 'harmony' })}
       onDoubleClick={() => jumpToHarmonyEditor()}
       style={{ '--channel-color': accent } as React.CSSProperties}
@@ -69,46 +83,103 @@ export const HarmonyTrackHeader: React.FC<HarmonyTrackHeaderProps> = ({ compact 
     >
       <div className="audio-track-color-strip" style={{ backgroundColor: accent }} />
 
-      <div className="midi-header-main" onClick={(e) => e.stopPropagation()}>
-        <span className="tracks-fixed-name" onDoubleClick={() => jumpToHarmonyEditor()}>
-          {chordChannel?.name || 'Acordes'}
-        </span>
-      </div>
+      <div className="midi-header-stack" onClick={(e) => e.stopPropagation()}>
+        <div className="midi-header-row-top">
+          <span
+            className="tracks-fixed-name"
+            onClick={() => setSelectedPlaylistTrack({ kind: 'harmony' })}
+            onDoubleClick={() => jumpToHarmonyEditor()}
+            title={chordChannel?.name || 'Acordes'}
+          >
+            {chordChannel?.name || 'Acordes'}
+          </span>
+        </div>
 
-      <div className="midi-track-right-controls" onClick={(e) => e.stopPropagation()}>
-        <div className="midi-hover-actions">
+        <div className="midi-header-row-bottom">
           <button
             type="button"
-            className="tracks-open-editor-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              jumpToHarmonyEditor();
+            className="midi-track-type-pill clickable-pill"
+            style={{ borderColor: `${accent}44`, color: accent }}
+            onClick={() => {
+              if (chordChannel?.instrument !== 'piano') {
+                openSynthConfigForChannel('chords');
+              } else {
+                jumpToHarmonyEditor();
+              }
             }}
-            title="Abrir en Chord Palette (Alt+1)"
+            title={
+              chordChannel?.instrument === 'piano'
+                ? 'Instrumento: Piano · Clic para abrir Chord Palette'
+                : 'Instrumento: Sintetizador · Clic para configurar Synth de Armonía'
+            }
           >
-            <ExternalLink size={11} />
+            {instLabel}
           </button>
-        </div>
 
-        <div className="tracks-ms-row">
-          <button
-            type="button"
-            className={`ms-btn ${isMuted ? 'active-mute' : ''}`}
-            onClick={() => toggleMute('chords')}
-            title={isMuted ? 'Desmutear Acordes' : 'Silenciar Acordes (Mute)'}
-          >
-            M
-          </button>
-          <button
-            type="button"
-            className={`ms-btn ${isSolo ? 'active-solo' : ''}`}
-            onClick={() => toggleSolo('chords')}
-            title={isSolo ? 'Desactivar Solo' : 'Aislar Acordes (Solo)'}
-          >
-            S
-          </button>
+          <TrackMicroVolumeFader
+            volume={chordChannel?.volume ?? 80}
+            accent={accent}
+            muted={isSilenced}
+            compact={compact}
+            onChange={(val) => setChannelVolume('chords', val)}
+          />
+
+          <div className="midi-hover-actions">
+            <button
+              type="button"
+              className="tracks-open-editor-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                jumpToHarmonyEditor();
+              }}
+              title="Abrir en Chord Palette (Alt+1)"
+            >
+              <ExternalLink size={11} />
+            </button>
+          </div>
         </div>
       </div>
+
+      <div className="tracks-ms-stack" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className={`ms-btn ${isMuted ? 'active-mute' : ''}`}
+          onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'mute', isMuted)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleMute('chords');
+            }
+          }}
+          title={
+            isMuted
+              ? 'Desmutear Acordes · Arrastra verticalmente sobre pistas · Alt+Clic: Desmutear todo'
+              : 'Silenciar Acordes · Arrastra verticalmente para mutear varias pistas · Alt+Clic: Mutear resto'
+          }
+        >
+          M
+        </button>
+        <button
+          type="button"
+          className={`ms-btn ${isSolo ? 'active-solo' : ''}`}
+          onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'solo', isSolo)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleSolo('chords');
+            }
+          }}
+          title={
+            isSolo
+              ? 'Desactivar Solo · Arrastra verticalmente sobre pistas · Alt+Clic: Solo exclusivo'
+              : 'Aislar Acordes · Sostén y arrastra en vertical para solear varias pistas · Alt+Clic: Solo exclusivo'
+          }
+        >
+          S
+        </button>
+      </div>
+
+      <TrackLiveVuStrip channelId="chords" accent={accent} silenced={isSilenced} />
     </div>
   );
 };
@@ -538,8 +609,11 @@ export const HarmonyTrackLane: React.FC<HarmonyTrackLaneProps> = ({
     }))
   );
 
+  const anyGlobalSolo = useAnyGlobalSolo();
   const beatsPerMeasure = getBeatsPerMeasure(timeSignature);
   const isMuted = Boolean(chordChannel?.muted);
+  const isSolo = Boolean(chordChannel?.solo);
+  const isSoloDimmed = anyGlobalSolo && !isSolo;
   const [paintGhosts, setPaintGhosts] = useState<Array<{ startBeat: number; durationBeats: number }>>([]);
   const [dropGhost, setDropGhost] = useState<{ startBeat: number; durationBeats: number; chord: string } | null>(null);
 
@@ -671,10 +745,11 @@ export const HarmonyTrackLane: React.FC<HarmonyTrackLaneProps> = ({
 
   return (
     <div
-      className={`audio-track-lane midi-track-lane harmony-track-lane ${isMuted ? 'lane-muted' : ''} ${compact ? 'compact' : ''} ${
+      className={`audio-track-lane midi-track-lane harmony-track-lane ${isMuted ? 'lane-muted' : ''} ${isSolo ? 'lane-soloed' : ''} ${isSoloDimmed ? 'lane-solo-dimmed' : ''} ${compact ? 'compact' : ''} ${
         playlistTool === 'paint' ? 'paint-cursor' : playlistTool === 'slice' ? 'slice-cursor' : ''
       }`}
       data-harmony-lane="true"
+      data-row-key="harmony"
       style={{
         width: totalWidth,
         minWidth: totalWidth,

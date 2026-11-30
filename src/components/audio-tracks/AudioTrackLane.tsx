@@ -22,6 +22,7 @@ import {
   normalizeTrackDb,
   formatDb
 } from '../../core/audio/engine/audioTrackMath';
+import { startTrackMSSwipe, useAnyGlobalSolo } from './trackHeaderSwipe';
 
 interface AudioTrackHeaderProps {
   track: AudioTrack;
@@ -45,9 +46,12 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
   const setArmedTrackId = useSongStore((state) => state.setArmedTrackId);
   const isPlaying = useSongStore((state) => state.isPlaying);
 
+  const anyGlobalSolo = useAnyGlobalSolo();
   const [trackName, setTrackName] = useState(track.name);
   const [playbackRms, setPlaybackRms] = useState(0);
   const isSelected = selectedTrackId === track.id;
+  const isSoloDimmed = anyGlobalSolo && !track.solo;
+  const msTarget = { kind: 'audio' as const, trackId: track.id };
 
   useEffect(() => {
     setTrackName(track.name);
@@ -128,7 +132,10 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
 
   return (
     <div
-      className={`audio-track-header ${isSelected ? 'selected' : ''} ${compact ? 'compact' : ''}`}
+      className={`audio-track-header ${isSelected ? 'selected' : ''} ${track.muted ? 'is-muted' : ''} ${track.solo ? 'is-soloed' : ''} ${isSoloDimmed ? 'is-solo-dimmed' : ''} ${compact ? 'compact' : ''}`}
+      data-ms-kind="audio"
+      data-ms-id={track.id}
+      data-row-key={`audio:${track.id}`}
       onClick={() => setSelectedTrackId(track.id)}
       style={{ '--channel-color': track.color } as React.CSSProperties}
     >
@@ -227,16 +234,36 @@ export const AudioTrackHeader: React.FC<AudioTrackHeaderProps> = ({
           <button
             type="button"
             className={`ms-btn ${track.muted ? 'active-mute' : ''}`}
-            onClick={() => updateAudioTrack(track.id, { muted: !track.muted })}
-            title={track.muted ? 'Desmutear pista' : 'Silenciar pista (Mute)'}
+            onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'mute', Boolean(track.muted))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                updateAudioTrack(track.id, { muted: !track.muted });
+              }
+            }}
+            title={
+              track.muted
+                ? 'Desmutear pista · Arrastra verticalmente sobre pistas · Alt+Clic: Desmutear todo'
+                : 'Silenciar pista · Sostén y arrastra en vertical para mutear varias pistas · Alt+Clic: Mutear resto'
+            }
           >
             M
           </button>
           <button
             type="button"
             className={`ms-btn ${track.solo ? 'active-solo' : ''}`}
-            onClick={() => updateAudioTrack(track.id, { solo: !track.solo })}
-            title={track.solo ? 'Desactivar Solo' : 'Aislar pista (Solo)'}
+            onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'solo', Boolean(track.solo))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                updateAudioTrack(track.id, { solo: !track.solo });
+              }
+            }}
+            title={
+              track.solo
+                ? 'Desactivar Solo · Arrastra verticalmente sobre pistas · Alt+Clic: Solo exclusivo'
+                : 'Aislar pista · Sostén y arrastra en vertical para solear varias pistas · Alt+Clic: Solo exclusivo'
+            }
           >
             S
           </button>
@@ -283,7 +310,9 @@ export const AudioTrackLane: React.FC<AudioTrackLaneProps> = ({
   const setSelectedTrackId = useSongStore((state) => state.setSelectedTrackId);
   const snapGrid = useSongStore((state) => state.audioSnapGrid);
 
+  const anyGlobalSolo = useAnyGlobalSolo();
   const isSelectedTrack = selectedTrackId === track.id;
+  const isSoloDimmed = anyGlobalSolo && !track.solo;
 
   const snapRawBeat = (rawBeat: number, bypassSnap: boolean): number => {
     if (bypassSnap || snapGrid === 'off') return Math.max(0, rawBeat);
@@ -350,8 +379,9 @@ export const AudioTrackLane: React.FC<AudioTrackLaneProps> = ({
 
   return (
     <div
-      className={`audio-track-lane ${isSelectedTrack ? 'selected-lane' : ''} ${compact ? 'compact' : ''}`}
+      className={`audio-track-lane ${isSelectedTrack ? 'selected-lane' : ''} ${track.muted ? 'lane-muted' : ''} ${track.solo ? 'lane-soloed' : ''} ${isSoloDimmed ? 'lane-solo-dimmed' : ''} ${compact ? 'compact' : ''}`}
       data-track-id={track.id}
+      data-row-key={`audio:${track.id}`}
       style={
         {
           width: totalWidth,

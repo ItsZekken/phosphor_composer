@@ -35,6 +35,8 @@ import { PatternMiniPreview } from './PatternMiniPreview';
 import { MidiKeysMiniIcon } from './PatternPickerSidebar';
 import { ContextMenuContainer } from '../ui/ContextMenuContainer';
 import { startPlaylistGroupDrag, snapPlaylistBeat } from './playlistGroupDrag';
+import { TrackLiveVuStrip, TrackMicroVolumeFader } from './trackHeaderControls';
+import { startTrackMSSwipe, useAnyGlobalSolo } from './trackHeaderSwipe';
 
 interface MelodyTrackHeaderProps {
   track: PianoRollTrack;
@@ -55,6 +57,7 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
     setSelectedPlaylistTrack,
     renamePianoRollTrack,
     removePianoRollTrack,
+    setChannelVolume,
     toggleMute,
     toggleSolo,
     openSynthConfigForChannel,
@@ -66,6 +69,7 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
       setSelectedPlaylistTrack: state.setSelectedPlaylistTrack,
       renamePianoRollTrack: state.renamePianoRollTrack,
       removePianoRollTrack: state.removePianoRollTrack,
+      setChannelVolume: state.setChannelVolume,
       toggleMute: state.toggleMute,
       toggleSolo: state.toggleSolo,
       openSynthConfigForChannel: state.openSynthConfigForChannel,
@@ -73,14 +77,18 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
     }))
   );
 
+  const anyGlobalSolo = useAnyGlobalSolo();
   const [trackName, setTrackName] = useState(track.name);
   const isSelected =
     selectedPlaylistTrack.kind === 'melody' && selectedPlaylistTrack.trackId === track.id;
   const isMuted = Boolean(channel?.muted);
   const isSolo = Boolean(channel?.solo);
+  const isSoloDimmed = anyGlobalSolo && !isSolo;
+  const isSilenced = isMuted || isSoloDimmed;
   const instLabel = channel?.instrument === 'piano' ? 'PNO' : 'SYN';
   const noteCount = track.notes?.length || 0;
   const accent = track.color || '#a78bfa';
+  const msTarget = { kind: 'channel' as const, channelId: track.channelId };
 
   useEffect(() => {
     setTrackName(track.name);
@@ -106,7 +114,10 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
 
   return (
     <div
-      className={`audio-track-header midi-track-header melody-track-header ${isSelected ? 'selected' : ''} ${isMuted ? 'is-muted' : ''} ${compact ? 'compact' : ''}`}
+      className={`audio-track-header midi-track-header melody-track-header ${isSelected ? 'selected' : ''} ${isMuted ? 'is-muted' : ''} ${isSolo ? 'is-soloed' : ''} ${isSoloDimmed ? 'is-solo-dimmed' : ''} ${compact ? 'compact' : ''}`}
+      data-ms-kind="channel"
+      data-ms-id={track.channelId}
+      data-row-key={`melody:${track.id}`}
       onClick={() => setSelectedPlaylistTrack({ kind: 'melody', trackId: track.id })}
       onDoubleClick={() => jumpToMelodyEditor(track.id)}
       style={{ '--channel-color': accent } as React.CSSProperties}
@@ -114,89 +125,122 @@ export const MelodyTrackHeader: React.FC<MelodyTrackHeaderProps> = ({
     >
       <div className="audio-track-color-strip" style={{ backgroundColor: accent }} />
 
-      <div className="midi-header-main" onClick={(e) => e.stopPropagation()}>
+      <div className="midi-header-stack" onClick={(e) => e.stopPropagation()}>
+        <div className="midi-header-row-top">
+          <input
+            className="audio-track-name-input midi-track-name-input"
+            value={trackName}
+            onChange={(e) => setTrackName(e.target.value)}
+            onFocus={() => setSelectedPlaylistTrack({ kind: 'melody', trackId: track.id })}
+            onBlur={handleNameBlur}
+            onKeyDown={handleNameKeyDown}
+            title={track.name}
+          />
+        </div>
+
+        <div className="midi-header-row-bottom">
+          <button
+            type="button"
+            className="midi-track-type-pill clickable-pill"
+            style={{ borderColor: `${accent}44`, color: accent }}
+            onClick={() => {
+              if (channel?.instrument !== 'piano') {
+                openSynthConfigForChannel(track.channelId);
+              } else {
+                jumpToMelodyEditor(track.id);
+              }
+            }}
+            title={
+              channel?.instrument === 'piano'
+                ? 'Instrumento: Piano · Clic para abrir Piano Roll'
+                : 'Instrumento: Sintetizador · Clic para configurar Synth'
+            }
+          >
+            {instLabel}
+          </button>
+
+          <TrackMicroVolumeFader
+            volume={channel?.volume ?? 85}
+            accent={accent}
+            muted={isSilenced}
+            compact={compact}
+            onChange={(val) => setChannelVolume(track.channelId, val)}
+          />
+
+          <div className="midi-hover-actions">
+            <button
+              type="button"
+              className="tracks-open-editor-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                jumpToMelodyEditor(track.id);
+              }}
+              title={`Abrir ${track.name} en Piano Roll`}
+            >
+              <ExternalLink size={11} />
+            </button>
+
+            {canDelete && (
+              <button
+                type="button"
+                className="audio-track-delete-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (noteCount === 0) {
+                    removePianoRollTrack(track.id);
+                  } else {
+                    onRequestDeleteTrack(track.id, track.name);
+                  }
+                }}
+                title={`Eliminar pista ${track.name}`}
+              >
+                <Trash2 size={11} />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="tracks-ms-stack" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
-          className="midi-track-type-pill clickable-pill"
-          style={{ borderColor: `${accent}44`, color: accent }}
-          onClick={() => {
-            if (channel?.instrument !== 'piano') {
-              openSynthConfigForChannel(track.channelId);
-            } else {
-              jumpToMelodyEditor(track.id);
+          className={`ms-btn ${isMuted ? 'active-mute' : ''}`}
+          onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'mute', isMuted)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleMute(track.channelId);
             }
           }}
           title={
-            channel?.instrument === 'piano'
-              ? 'Instrumento: Piano · Clic para abrir Piano Roll'
-              : 'Instrumento: Sintetizador · Clic para configurar Synth'
+            isMuted
+              ? 'Desmutear pista · Arrastra verticalmente sobre pistas · Alt+Clic: Desmutear todo'
+              : 'Silenciar pista · Sostén y arrastra en vertical para mutear varias pistas · Alt+Clic: Mutear resto'
           }
         >
-          {instLabel}
+          M
         </button>
-
-        <input
-          className="audio-track-name-input midi-track-name-input"
-          value={trackName}
-          onChange={(e) => setTrackName(e.target.value)}
-          onBlur={handleNameBlur}
-          onKeyDown={handleNameKeyDown}
-          title={track.name}
-        />
+        <button
+          type="button"
+          className={`ms-btn ${isSolo ? 'active-solo' : ''}`}
+          onPointerDown={(e) => startTrackMSSwipe(e, msTarget, 'solo', isSolo)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleSolo(track.channelId);
+            }
+          }}
+          title={
+            isSolo
+              ? 'Desactivar Solo · Arrastra verticalmente sobre pistas · Alt+Clic: Solo exclusivo'
+              : 'Aislar pista · Sostén y arrastra en vertical para solear varias pistas · Alt+Clic: Solo exclusivo'
+          }
+        >
+          S
+        </button>
       </div>
 
-      <div className="midi-track-right-controls" onClick={(e) => e.stopPropagation()}>
-        <div className="midi-hover-actions">
-          <button
-            type="button"
-            className="tracks-open-editor-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              jumpToMelodyEditor(track.id);
-            }}
-            title={`Abrir ${track.name} en Piano Roll`}
-          >
-            <ExternalLink size={11} />
-          </button>
-
-          {canDelete && (
-            <button
-              type="button"
-              className="audio-track-delete-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (noteCount === 0) {
-                  removePianoRollTrack(track.id);
-                } else {
-                  onRequestDeleteTrack(track.id, track.name);
-                }
-              }}
-              title={`Eliminar pista ${track.name}`}
-            >
-              <Trash2 size={11} />
-            </button>
-          )}
-        </div>
-
-        <div className="tracks-ms-row">
-          <button
-            type="button"
-            className={`ms-btn ${isMuted ? 'active-mute' : ''}`}
-            onClick={() => toggleMute(track.channelId)}
-            title={isMuted ? 'Desmutear pista' : 'Silenciar pista (Mute)'}
-          >
-            M
-          </button>
-          <button
-            type="button"
-            className={`ms-btn ${isSolo ? 'active-solo' : ''}`}
-            onClick={() => toggleSolo(track.channelId)}
-            title={isSolo ? 'Desactivar Solo' : 'Aislar pista (Solo)'}
-          >
-            S
-          </button>
-        </div>
-      </div>
+      <TrackLiveVuStrip channelId={track.channelId} accent={accent} silenced={isSilenced} />
     </div>
   );
 };
@@ -645,8 +689,11 @@ export const MelodyTrackLane: React.FC<MelodyTrackLaneProps> = ({
     }))
   );
 
+  const anyGlobalSolo = useAnyGlobalSolo();
   const beatsPerMeasure = getBeatsPerMeasure(timeSignature);
   const isMuted = Boolean(channel?.muted);
+  const isSolo = Boolean(channel?.solo);
+  const isSoloDimmed = anyGlobalSolo && !isSolo;
 
   const regions = useMemo(
     () => reconcileTrackRegions(track.id, track.notes, track.regions, beatsPerMeasure),
@@ -684,10 +731,11 @@ export const MelodyTrackLane: React.FC<MelodyTrackLaneProps> = ({
 
   return (
     <div
-      className={`audio-track-lane midi-track-lane melody-track-lane ${isMuted ? 'lane-muted' : ''} ${compact ? 'compact' : ''} ${
+      className={`audio-track-lane midi-track-lane melody-track-lane ${isMuted ? 'lane-muted' : ''} ${isSolo ? 'lane-soloed' : ''} ${isSoloDimmed ? 'lane-solo-dimmed' : ''} ${compact ? 'compact' : ''} ${
         playlistTool === 'slice' ? 'slice-cursor' : ''
       }`}
       data-melody-track-id={track.id}
+      data-row-key={`melody:${track.id}`}
       style={{
         width: totalWidth,
         minWidth: totalWidth,

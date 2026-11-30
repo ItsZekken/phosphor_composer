@@ -1330,6 +1330,73 @@
   max-width: 244px;
 }
 
+/* Ocultar scrollbar vertical redundante en la columna de cabeceras SONG (el scroll sigue sincronizado con el timeline) */
+.audio-tracks-container.is-song-mode .audio-headers-list {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.audio-tracks-container.is-song-mode .audio-headers-list::-webkit-scrollbar {
+  display: none;
+}
+
+/* Pills globales de limpieza rápida de Mute / Solo en la barra superior PISTAS 1:1 */
+.tracks-global-ms-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tracks-global-clear-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.58rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.12s ease, background 0.12s ease;
+}
+
+.tracks-global-clear-pill span {
+  opacity: 0.85;
+  font-size: 0.55rem;
+}
+
+.tracks-global-clear-pill.is-mute {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+}
+
+.tracks-global-clear-pill.is-mute:hover {
+  background: rgba(239, 68, 68, 0.32);
+  color: #fff;
+}
+
+.tracks-global-clear-pill.is-solo {
+  background: rgba(255, 216, 117, 0.18);
+  border-color: rgba(255, 216, 117, 0.6);
+  color: #ffd875;
+  box-shadow: 0 0 8px rgba(255, 216, 117, 0.16);
+}
+
+.tracks-global-clear-pill.is-solo:hover {
+  background: rgba(255, 216, 117, 0.3);
+  color: #fff;
+}
+
+/* Feedback táctil global mientras el usuario arrastra M o S sobre varias pistas */
+body.is-ms-swiping,
+body.is-ms-swiping * {
+  cursor: ns-resize !important;
+  user-select: none !important;
+}
+
 /* Switch PAT | SONG en toolbar */
 .tracks-mode-switch {
   padding: 2px;
@@ -1764,114 +1831,292 @@
   border-top: none;
 }
 
-/* --- CABECERAS Y CARRILES 1:1 (ALTOS EQUILIBRADOS: 60px normal / 44px compacto) --- */
+/* --- CABECERAS Y CARRILES 1:1 (ARQUITECTURA VERTICAL DE 2 FILAS + M/S APILADOS + VU LED) --- */
 .midi-track-header {
   height: 60px !important;
   min-height: 60px !important;
   max-height: 60px !important;
-  padding: 0 9px 0 11px !important;
-  gap: 6px;
+  padding: 5px 8px 5px 10px !important;
+  gap: 7px;
+  align-items: center;
   background: #1b1725 !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  transition: background 0.12s ease, opacity 0.16s ease, box-shadow 0.15s ease;
 }
 
 .midi-track-header.compact {
   height: 44px !important;
   min-height: 44px !important;
   max-height: 44px !important;
+  padding: 3px 8px 3px 10px !important;
+  gap: 6px;
 }
 
-.midi-track-header:hover {
-  background: #211c2d !important;
+.midi-track-header:hover,
+.midi-track-header.row-hovered {
+  background: #221d2f !important;
 }
 
 .midi-track-header.selected {
-  background: #252034 !important;
+  background: #262136 !important;
   box-shadow: inset 3px 0 0 var(--channel-color, #a78bfa) !important;
+}
+
+.midi-track-header.is-soloed {
+  box-shadow:
+    inset 3px 0 0 var(--channel-color, #ffd875),
+    inset 0 0 0 1px rgba(255, 216, 117, 0.16) !important;
 }
 
 .midi-track-header.is-muted {
   opacity: 0.56;
 }
 
-.midi-header-main {
+.audio-track-header.is-solo-dimmed {
+  opacity: 0.44;
+}
+
+.audio-track-header.is-solo-dimmed:hover {
+  opacity: 0.78;
+}
+
+/* Columna central vertical de 2 filas: Fila 1 = Nombre completo · Fila 2 = Pill + Micro-Fader + Acciones */
+.midi-header-stack {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.midi-track-header.compact .midi-header-stack {
+  gap: 2px;
+}
+
+.midi-header-row-top {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  height: 22px;
+}
+
+.midi-track-header.compact .midi-header-row-top {
+  height: 18px;
+}
+
+.midi-header-row-bottom {
   display: flex;
   align-items: center;
   gap: 6px;
-  overflow: hidden;
+  min-width: 0;
+  width: 100%;
+  height: 18px;
+}
+
+.midi-track-header.compact .midi-header-row-bottom {
+  height: 15px;
+  gap: 5px;
 }
 
 .midi-track-type-pill {
   font-family: 'Share Tech Mono', monospace;
-  font-size: 0.54rem;
+  font-size: 0.53rem;
   font-weight: 700;
-  padding: 1px 4px;
+  line-height: 1;
+  padding: 2px 4px;
   border-radius: 3px;
   border: 1px solid;
-  background: rgba(0, 0, 0, 0.28);
+  background: rgba(0, 0, 0, 0.3);
   flex-shrink: 0;
-  letter-spacing: 0.03em;
-  opacity: 0.78;
+  letter-spacing: 0.04em;
+  opacity: 0.82;
 }
 
 .midi-track-type-pill.clickable-pill {
   cursor: pointer;
-  transition: opacity 0.12s ease, background 0.12s ease;
+  transition: opacity 0.12s ease, background 0.12s ease, transform 0.1s ease;
 }
 
 .midi-track-type-pill.clickable-pill:hover {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .tracks-fixed-name {
   flex: 1;
   min-width: 0;
   font-family: 'Outfit', sans-serif;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 500;
-  color: #ede8f7;
+  color: #f0ebf9;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  letter-spacing: 0.005em;
+}
+
+.midi-track-header.compact .tracks-fixed-name {
+  font-size: 0.74rem;
 }
 
 .midi-track-name-input {
   flex: 1 !important;
   min-width: 0 !important;
   width: 100% !important;
-  font-size: 0.78rem !important;
+  font-size: 0.8rem !important;
   font-weight: 500 !important;
-  padding: 2px 4px !important;
+  color: #f0ebf9 !important;
+  padding: 1px 3px !important;
+  margin-left: -3px;
+  border-radius: 3px;
 }
 
-.midi-track-right-controls {
+.midi-track-header.compact .midi-track-name-input {
+  font-size: 0.74rem !important;
+}
+
+.drum-parallel-sub-label {
+  flex: 1;
+  min-width: 0;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.55rem;
+  color: rgba(168, 159, 192, 0.65);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- MICRO-FADER HORIZONTAL DE VOLUMEN (SINCRONIZADO 1:1 CON EL MIXER) --- */
+.track-micro-fader {
+  flex: 1;
+  min-width: 44px;
+  height: 16px;
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-shrink: 0;
+  cursor: ew-resize;
+  position: relative;
+  user-select: none;
 }
 
-/* Acciones secundarias (Abrir editor / Borrar) reveladas solo en hover o selección */
+.track-micro-fader.compact {
+  height: 13px;
+}
+
+.track-micro-fader-rail {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(8, 6, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  position: relative;
+  overflow: visible;
+}
+
+.track-micro-fader.compact .track-micro-fader-rail {
+  height: 3px;
+}
+
+/* Muesca sutil de 0 dB (80% en escala del mixer) */
+.track-micro-fader-unity {
+  position: absolute;
+  left: 80%;
+  top: -1px;
+  bottom: -1px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+}
+
+.track-micro-fader-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  opacity: 0.58;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+
+.track-micro-fader:hover .track-micro-fader-fill,
+.track-micro-fader.dragging .track-micro-fader-fill {
+  opacity: 0.92;
+}
+
+.track-micro-fader-thumb {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 9px;
+  transform: translate(-50%, -50%) scale(0.75);
+  border-radius: 2px;
+  background: #ede8f7;
+  border: 1px solid;
+  opacity: 0;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.track-micro-fader:hover .track-micro-fader-thumb,
+.track-micro-fader.dragging .track-micro-fader-thumb {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.track-micro-fader-readout {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.54rem;
+  color: #b7aed0;
+  width: 0;
+  overflow: hidden;
+  text-align: right;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, width 0.14s ease;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.track-micro-fader:hover .track-micro-fader-readout,
+.track-micro-fader.dragging .track-micro-fader-readout {
+  opacity: 1;
+  width: 28px;
+}
+
+.track-micro-fader.dragging .track-micro-fader-readout {
+  color: #ffd875;
+}
+
+/* Acciones secundarias (Abrir editor / Borrar) ancladas a la derecha de Fila 2, solo en hover */
 .midi-hover-actions {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   opacity: 0;
-  transition: opacity 0.12s ease;
+  width: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: opacity 0.12s ease, width 0.14s ease;
 }
 
 .midi-track-header:hover .midi-hover-actions,
-.midi-track-header.selected .midi-hover-actions,
 .midi-track-header:focus-within .midi-hover-actions {
   opacity: 1;
+  width: auto;
+  overflow: visible;
 }
 
 .tracks-open-editor-btn {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 3px;
   border: 1px solid transparent;
   background: transparent;
@@ -1886,63 +2131,103 @@
 
 .tracks-open-editor-btn:hover {
   color: #ffd875;
-  background: rgba(255, 216, 117, 0.1);
+  background: rgba(255, 216, 117, 0.12);
 }
 
-/* M / S en fila horizontal uniforme across las 4 capas */
-.tracks-ms-row {
-  display: inline-flex;
+/* M / S apilados verticalmente (ahorra espacio horizontal y habilita swipe vertical continuo) */
+.tracks-ms-stack {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 3px;
+  flex-shrink: 0;
+  margin-right: 4px;
 }
 
-.tracks-ms-row .ms-btn {
-  width: 21px;
+.midi-track-header.compact .tracks-ms-stack {
+  gap: 2px;
+}
+
+.tracks-ms-stack .ms-btn {
+  width: 22px;
   height: 21px;
   padding: 0;
   border-radius: 3px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(14, 11, 20, 0.65);
-  color: #938aa8;
+  background: rgba(13, 10, 20, 0.72);
+  color: #8f86a6;
   font-family: 'Share Tech Mono', monospace;
-  font-size: 0.64rem;
+  font-size: 0.62rem;
   font-weight: 700;
+  line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.12s ease;
+  transition: background 0.1s ease, border-color 0.1s ease, color 0.1s ease, box-shadow 0.12s ease;
 }
 
-.tracks-ms-row .ms-btn:hover {
+.midi-track-header.compact .tracks-ms-stack .ms-btn {
+  width: 20px;
+  height: 16px;
+  font-size: 0.56rem;
+}
+
+.tracks-ms-stack .ms-btn:hover {
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(34, 28, 48, 0.9);
 }
 
-.tracks-ms-row .ms-btn.active-mute {
-  background: rgba(239, 68, 68, 0.22);
-  border-color: rgba(239, 68, 68, 0.65);
+.tracks-ms-stack .ms-btn.active-mute {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(239, 68, 68, 0.72);
   color: #fca5a5;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.22);
 }
 
-.tracks-ms-row .ms-btn.active-solo {
-  background: rgba(255, 216, 117, 0.2);
-  border-color: rgba(255, 216, 117, 0.65);
+.tracks-ms-stack .ms-btn.active-solo {
+  background: rgba(255, 216, 117, 0.22);
+  border-color: rgba(255, 216, 117, 0.75);
   color: #ffd875;
+  box-shadow: 0 0 7px rgba(255, 216, 117, 0.25);
+}
+
+/* Tira VU LED de 3px en el borde derecho de cada cabecera 1:1 (60 FPS vía transform) */
+.track-live-vu-strip {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: rgba(8, 6, 14, 0.7);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.track-live-vu-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  transform-origin: bottom center;
+  transform: scaleY(0);
+  will-change: transform;
 }
 
 .drum-loop-mode-pill {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 17px;
-  padding: 0 5px;
+  height: 15px;
+  padding: 0 4px;
   border-radius: 3px;
   border: 1px solid rgba(229, 169, 60, 0.45);
   background: rgba(229, 169, 60, 0.12);
   color: #ffd875;
   font-family: 'Share Tech Mono', monospace;
-  font-size: 0.55rem;
+  font-size: 0.52rem;
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
@@ -1958,6 +2243,7 @@
   min-height: 60px !important;
   max-height: 60px !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+  transition: opacity 0.16s ease, filter 0.16s ease, background-color 0.12s ease;
 }
 
 .midi-track-lane.compact {
@@ -1966,8 +2252,24 @@
   max-height: 44px !important;
 }
 
+.audio-track-lane.row-hovered {
+  background-color: rgba(255, 255, 255, 0.022);
+}
+
+.audio-track-lane.lane-muted,
 .midi-track-lane.lane-muted {
-  opacity: 0.42;
+  opacity: 0.4;
+}
+
+.audio-track-lane.lane-solo-dimmed,
+.midi-track-lane.lane-solo-dimmed {
+  opacity: 0.34;
+  filter: saturate(0.6);
+}
+
+.audio-track-lane.lane-soloed,
+.midi-track-lane.lane-soloed {
+  background-color: rgba(255, 216, 117, 0.018);
 }
 
 .midi-track-lane.lane-bypassed {
