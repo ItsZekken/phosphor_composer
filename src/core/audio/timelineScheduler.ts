@@ -186,7 +186,7 @@ function scheduleTimelineCore(
       const n = notes[nIdx];
       const endBeat = n.startBeat + n.durationBeats;
       if (endBeat > maxBeat) maxBeat = endBeat;
-      if (!isAudible) continue;
+      if (!isAudible || n.muted) continue;
 
       const swungStart = applySwingBeat(n.startBeat, swing);
       const swungEnd = applySwingBeat(endBeat, swing);

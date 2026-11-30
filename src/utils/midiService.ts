@@ -380,7 +380,7 @@ export function exportSessionToMidi(session: ExportSessionMidiParams, type: 'nor
         : []);
 
   tracksToExport.forEach((track, trackIdx) => {
-    const notes = track.notes || [];
+    const notes = (track.notes || []).filter((n) => !n.muted);
     if (notes.length === 0 && tracksToExport.length > 1) return;
 
     const midiTrack = midi.addTrack();

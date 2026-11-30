@@ -41,6 +41,8 @@ export interface MelodyNote {
   startBeat: number;
   durationBeats: number;
   velocity: number;
+  /** Permite silenciar individualmente notas desde el Piano Roll o Tracks sin borrarlas */
+  muted?: boolean;
 }
 
 export interface GhostNote {
