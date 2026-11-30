@@ -942,52 +942,15 @@
   flex: 1;
 }
 
-.sf-active-patch-readout {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  max-width: 320px;
-  font-family: 'Outfit', sans-serif;
-  font-size: 0.8rem;
-  color: #9e95b8;
-}
-
-.sf-active-patch-readout.has-patch {
-  color: #f4effd;
-}
-
-.sf-patch-code-tag {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.66rem;
-  color: #fbbf24;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(245, 158, 11, 0.14);
-  flex-shrink: 0;
-}
-
-.sf-patch-active-name {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sf-patch-empty-label {
-  font-size: 0.76rem;
-  color: #7d7496;
-}
-
-.sf-upload-pill-btn {
+.sf-browser-toggle-btn {
   height: 26px;
-  padding: 0 10px;
+  padding: 0 11px;
   border-radius: 5px;
-  border: 1px solid rgba(245, 158, 11, 0.36);
-  background: rgba(245, 158, 11, 0.1);
-  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
   font-family: 'Outfit', sans-serif;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -997,10 +960,72 @@
   transition: all 0.12s ease;
 }
 
-.sf-upload-pill-btn:hover:not(:disabled) {
-  background: rgba(245, 158, 11, 0.2);
-  border-color: rgba(245, 158, 11, 0.72);
+.sf-browser-toggle-btn:hover {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(245, 158, 11, 0.78);
   color: #fff;
+}
+
+.sf-browser-toggle-btn.is-open {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f3effc;
+}
+
+.sf-patch-nav-group {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  flex-shrink: 0;
+}
+
+.sf-patch-nav-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: rgba(255, 255, 255, 0.03);
+  color: #b7aed0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.sf-patch-nav-btn + .sf-patch-nav-btn {
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sf-patch-nav-btn:hover {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fff;
+}
+
+.sf-upload-pill-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: #c7bfdc;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.12s ease;
+}
+
+.sf-upload-pill-btn:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.48);
+  color: #fde68a;
 }
 
 .sf-upload-pill-btn:disabled {
@@ -1070,11 +1095,115 @@
   color: #8f86a6;
 }
 
-/* Browser abierto de 2 columnas (Bancos | Patches) */
+/* Vista principal Hero VST (Arte por familia + Nombre prominente, estilo Phosphor Grand) */
+.sf-missing-banner-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 18px;
+  background: rgba(245, 158, 11, 0.12);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.32);
+  color: #fde68a;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.74rem;
+}
+
+.sf-vst-hero-open {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  align-items: center;
+  gap: 24px;
+  padding: 18px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: radial-gradient(circle at 18% 50%, rgba(245, 158, 11, 0.08), transparent 62%);
+}
+
+.sf-vst-hero-art-wrap {
+  width: 100%;
+  aspect-ratio: 360 / 128;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(10, 8, 18, 0.6);
+}
+
+.sf-hero-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sf-vst-hero-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sf-hero-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sf-hero-category-chip {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: #fbbf24;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+}
+
+.sf-hero-code {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.68rem;
+  color: #8f86a6;
+}
+
+.sf-hero-patch-title-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.72rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: #f8f5ff;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.sf-hero-patch-title-btn:hover {
+  color: #fde68a;
+}
+
+.sf-hero-bank-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.8rem;
+  color: #9e95b8;
+}
+
+.sf-hero-bank-count {
+  color: #72698c;
+}
+
+/* Browser colapsable de 2 columnas (Bancos | Patches) */
 .sf-browser-open {
   display: grid;
-  grid-template-columns: 220px 1fr;
-  height: 262px;
+  grid-template-columns: 224px 1fr;
+  height: 364px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   min-height: 0;
 }
@@ -1498,7 +1627,7 @@
   cursor: pointer;
 }
 
-/* Mini teclado 2 octavas (C3-C5) */
+/* Mini teclado 4 octavas (C2-C6) a ancho completo */
 .sf-mini-keyboard-strip {
   padding: 10px 16px 12px;
   background: rgba(9, 7, 15, 0.45);
@@ -1509,8 +1638,8 @@
 .sf-mini-keyboard {
   position: relative;
   display: flex;
-  height: 50px;
-  width: min(640px, 100%);
+  height: 56px;
+  width: 100%;
   user-select: none;
 }
 
@@ -1521,7 +1650,9 @@
 
 .sf-kb-key.white {
   flex: 1;
+  min-width: 0;
   height: 100%;
+  padding: 0 0 3px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 0 0 4px 4px;
   background: linear-gradient(180deg, #e7e2f2 0%, #cfc7e0 100%);
@@ -1529,7 +1660,6 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 3px;
   cursor: pointer;
   transition: background 0.06s ease;
 }
@@ -1546,10 +1676,11 @@
 .sf-kb-key.black {
   position: relative;
   z-index: 2;
-  width: 22px;
-  margin-left: -11px;
-  margin-right: -11px;
-  height: 62%;
+  width: 16px;
+  margin-left: -8px;
+  margin-right: -8px;
+  height: 60%;
+  padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 0 0 3px 3px;
   background: linear-gradient(180deg, #251e36 0%, #120e1c 100%);
@@ -1568,16 +1699,20 @@
 
 .sf-kb-label {
   font-family: 'Share Tech Mono', monospace;
-  font-size: 0.56rem;
+  font-size: 0.52rem;
   font-weight: 700;
   pointer-events: none;
 }
 
 @media (max-width: 780px) {
+  .sf-vst-hero-open {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
   .sf-browser-open {
     grid-template-columns: 1fr;
     height: auto;
-    max-height: 360px;
+    max-height: 380px;
   }
   .sf-banks-col {
     border-right: none;
