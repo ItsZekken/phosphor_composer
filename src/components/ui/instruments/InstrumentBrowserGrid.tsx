@@ -1,12 +1,12 @@
 /**
  * InstrumentBrowserGrid.tsx
- * Cuadrícula visual grande de selección de instrumentos estilo Phosphor.
- * Muestra tarjetas con arte vectorial, categoría, estado de descarga bajo demanda del pack
- * y permite cambiar en cualquier momento preservando los ajustes del instrumento previo.
+ * Cuadrícula visual limpia de instrumentos de Phosphor Composer.
+ * Sin textos técnicos innecesarios: arte vectorial Phosphor, nombre, categoría breve
+ * y barra de descarga discreta únicamente mientras un pack está bajando.
  */
 
 import React from 'react';
-import { Check, Download, Loader2, Sparkles } from 'lucide-react';
+import { Check, Loader2, Plus } from 'lucide-react';
 import type { InstrumentId } from '../../../utils/typeDefinitions';
 import {
   getAllInstrumentDefinitions,
@@ -27,46 +27,7 @@ const InstrumentBrowserCard: React.FC<InstrumentBrowserCardProps> = ({
   onSelect
 }) => {
   const packState = useInstrumentPackState(def.packId);
-
-  const renderPackStatus = () => {
-    if (!def.packId) {
-      return (
-        <span className="instrument-pack-status is-ready">
-          <Check size={11} />
-          <span>{def.packLabel}</span>
-        </span>
-      );
-    }
-    if (packState.status === 'loading') {
-      return (
-        <span className="instrument-pack-status is-loading">
-          <Loader2 size={11} className="track-inst-spin" />
-          <span>Cargando muestras...</span>
-        </span>
-      );
-    }
-    if (packState.status === 'ready') {
-      return (
-        <span className="instrument-pack-status is-ready">
-          <Check size={11} />
-          <span>Pack listo</span>
-        </span>
-      );
-    }
-    if (packState.status === 'error') {
-      return (
-        <span className="instrument-pack-status is-error">
-          <span>Error de carga · Reintentar</span>
-        </span>
-      );
-    }
-    return (
-      <span className="instrument-pack-status">
-        <Download size={10} />
-        <span>{def.packLabel}</span>
-      </span>
-    );
-  };
+  const isLoading = packState.status === 'loading';
 
   return (
     <button
@@ -77,6 +38,17 @@ const InstrumentBrowserCard: React.FC<InstrumentBrowserCardProps> = ({
     >
       <div className="instrument-card-art-frame">
         <InstrumentHeroArt instrumentId={def.id} />
+        {isActive && (
+          <span className="instrument-card-check-badge" aria-label="Activo">
+            <Check size={11} strokeWidth={2.6} />
+          </span>
+        )}
+        {isLoading && (
+          <div className="instrument-card-loading-bar" aria-label="Cargando muestras">
+            <Loader2 size={10} className="track-inst-spin" />
+            <span>Cargando...</span>
+          </div>
+        )}
       </div>
 
       <div className="instrument-card-meta">
@@ -85,13 +57,6 @@ const InstrumentBrowserCard: React.FC<InstrumentBrowserCardProps> = ({
           <span className="instrument-card-category">{def.categoryLabel}</span>
         </div>
         <span className="instrument-card-tagline">{def.tagline}</span>
-      </div>
-
-      <div className="instrument-card-footer">
-        {renderPackStatus()}
-        <span className="instrument-card-active-pill">
-          {isActive ? 'ACTIVO · EDITAR' : 'SELECCIONAR'}
-        </span>
       </div>
     </button>
   );
@@ -120,13 +85,10 @@ export const InstrumentBrowserGrid: React.FC<InstrumentBrowserGridProps> = ({
           />
         ))}
 
-        {/* Ranura visual extensible para futuros sintes y samplers */}
         <div className="instrument-browser-card is-coming-soon" aria-hidden="true">
-          <Sparkles size={18} strokeWidth={1.6} />
-          <span className="instrument-coming-soon-title">EXPANSIÓN PHOSPHOR</span>
-          <span className="instrument-coming-soon-sub">
-            Arquitectura lista para futuros sintes dedicados e instrumentos sampleados
-          </span>
+          <Plus size={18} strokeWidth={1.6} />
+          <span className="instrument-coming-soon-title">Más instrumentos</span>
+          <span className="instrument-coming-soon-sub">Próximamente</span>
         </div>
       </div>
     </div>

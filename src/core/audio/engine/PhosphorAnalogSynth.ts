@@ -35,6 +35,8 @@ export class PhosphorAnalogSynth {
   private workletNode: PhosphorWorkletNode | null = null;
   private isWorkletSupported = false;
   private usingIntegratedWorklet = false;
+  private shelfFilterNode: Tone.BiquadFilter | null = null;
+  private isShelfFilterConnected = false;
 
   // Oscilador Principal 1 (Fallback Tone.PolySynth)
   private osc1Synth: Tone.PolySynth | null = null;
@@ -107,10 +109,9 @@ export class PhosphorAnalogSynth {
       try {
         this.workletNode = new PhosphorWorkletNode(this.id, rawContext);
         if (this.workletNode.hasIntegratedFx) {
-          // Conexión directa zero-overhead: AudioWorklet WASM+FX -> outputNode (cero nodos Tone.js intermedios)
+          // Conexión directa zero-overhead: AudioWorklet WASM+FX -> [shelfFilterNode opcional] -> outputNode
           this.usingIntegratedWorklet = true;
-          this.workletNode.connect(this.outputNode);
-          this.workletNode.setSettings(this.settings);
+          this.syncIntegratedWorkletRouting(this.settings);
           this.outputNode.gain.value = this.getOutputGain(this.settings.masterGain);
           return;
         }
@@ -143,6 +144,67 @@ export class PhosphorAnalogSynth {
     this.applyLFO();
   }
 
+  private isExtendedBiquadFilter(type?: string): type is 'lowshelf' | 'highshelf' | 'peaking' {
+    return type === 'lowshelf' || type === 'highshelf' || type === 'peaking';
+  }
+
+  /**
+   * Enruta el worklet WASM integrado directamente a outputNode para LP/HP/BP/Notch,
+   * o inserta un Tone.BiquadFilter nativo para curvas de bajos/agudos/campana (lowshelf/highshelf/peaking).
+   */
+  private syncIntegratedWorkletRouting(next: SynthSettings): void {
+    if (!this.workletNode) return;
+    const f = next.filter;
+    const useExtended = Boolean(f?.enabled && this.isExtendedBiquadFilter(f.type));
+
+    if (useExtended) {
+      // Bypass del filtro SVF interno en WASM para que la señal limpia entre al filtro Shelf/Peak
+      this.workletNode.setSettings({
+        ...next,
+        filter: { ...f, enabled: false }
+      });
+
+      const safeFreq = Math.max(20, Math.min(20000, f.frequency));
+      const safeQ = Math.max(0.1, Math.min(20, f.Q));
+      const safeGain = Math.max(-15, Math.min(15, f.gain ?? 0));
+
+      if (!this.shelfFilterNode) {
+        this.shelfFilterNode = new Tone.BiquadFilter({
+          type: f.type as BiquadFilterType,
+          frequency: safeFreq,
+          Q: safeQ,
+          gain: safeGain
+        });
+      } else {
+        this.shelfFilterNode.type = f.type as BiquadFilterType;
+        this.shelfFilterNode.frequency.rampTo(safeFreq, 0.015);
+        this.shelfFilterNode.Q.rampTo(safeQ, 0.015);
+        this.shelfFilterNode.gain.rampTo(safeGain, 0.015);
+      }
+
+      if (!this.isShelfFilterConnected) {
+        try { this.workletNode.disconnect(); } catch {}
+        try { this.shelfFilterNode.disconnect(); } catch {}
+        this.workletNode.connect(this.shelfFilterNode);
+        this.shelfFilterNode.connect(this.outputNode);
+        this.isShelfFilterConnected = true;
+      }
+    } else {
+      this.workletNode.setSettings(next);
+      if (this.isShelfFilterConnected || !this.shelfFilterNode) {
+        if (this.isShelfFilterConnected) {
+          try { this.workletNode.disconnect(); } catch {}
+          if (this.shelfFilterNode) {
+            try { this.shelfFilterNode.disconnect(); } catch {}
+          }
+          this.isShelfFilterConnected = false;
+        }
+        try { this.workletNode.disconnect(); } catch {}
+        this.workletNode.connect(this.outputNode);
+      }
+    }
+  }
+
   public setBpm(bpm: number) {
     this.workletNode?.setBpm(bpm);
   }
@@ -153,9 +215,11 @@ export class PhosphorAnalogSynth {
     if (!this.lfoAmpNode) this.lfoAmpNode = new Tone.Gain(1.0);
     if (!this.filterNode) {
       const filter = this.settings.filter;
+      const safeToneFilterType =
+        filter.enabled && !this.isExtendedBiquadFilter(filter.type) ? filter.type : 'lowpass';
       this.filterNode = new Tone.Filter({
         frequency: filter.enabled ? Math.max(20, Math.min(20000, filter.frequency)) : 20000,
-        type: filter.enabled ? filter.type : 'lowpass',
+        type: safeToneFilterType,
         Q: filter.enabled ? filter.Q : 1,
         rolloff: filter.rolloff === -24 ? -24 : -12
       });
@@ -265,12 +329,30 @@ export class PhosphorAnalogSynth {
 
     // 2. Etapa de Filtro VCF (Solo si filter.enabled === true)
     if (filter.enabled && this.filterNode) {
-      this.filterNode.type = filter.type;
-      this.filterNode.rolloff = filter.rolloff === -24 ? -24 : -12;
-      this.filterNode.frequency.value = Math.max(20, Math.min(20000, filter.frequency));
-      this.filterNode.Q.value = Math.max(0.1, Math.min(20, filter.Q));
-      fallbackChain.connect(this.filterNode);
-      fallbackChain = this.filterNode;
+      if (this.isExtendedBiquadFilter(filter.type)) {
+        if (!this.shelfFilterNode) {
+          this.shelfFilterNode = new Tone.BiquadFilter({
+            type: filter.type,
+            frequency: Math.max(20, Math.min(20000, filter.frequency)),
+            Q: Math.max(0.1, Math.min(20, filter.Q)),
+            gain: Math.max(-15, Math.min(15, filter.gain ?? 0))
+          });
+        } else {
+          this.shelfFilterNode.type = filter.type;
+          this.shelfFilterNode.frequency.value = Math.max(20, Math.min(20000, filter.frequency));
+          this.shelfFilterNode.Q.value = Math.max(0.1, Math.min(20, filter.Q));
+          this.shelfFilterNode.gain.value = Math.max(-15, Math.min(15, filter.gain ?? 0));
+        }
+        fallbackChain.connect(this.shelfFilterNode);
+        fallbackChain = this.shelfFilterNode;
+      } else {
+        this.filterNode.type = filter.type;
+        this.filterNode.rolloff = filter.rolloff === -24 ? -24 : -12;
+        this.filterNode.frequency.value = Math.max(20, Math.min(20000, filter.frequency));
+        this.filterNode.Q.value = Math.max(0.1, Math.min(20, filter.Q));
+        fallbackChain.connect(this.filterNode);
+        fallbackChain = this.filterNode;
+      }
     }
 
     // 3. Etapa de Modulación de Amplitud (LFO Amp Tremolo)
@@ -451,11 +533,11 @@ export class PhosphorAnalogSynth {
     try {
       // 0. Actualizar AudioWorklet DSP si está activo
       if (this.workletNode) {
-        this.workletNode.setSettings(next);
         if (this.usingIntegratedWorklet) {
-          // Fast path: toda la síntesis, filtro, drive, LFO, EQ y FX viven en el kernel WASM integrado
+          this.syncIntegratedWorkletRouting(next);
           return;
         }
+        this.workletNode.setSettings(next);
       }
 
       // 1. Oscilador 1 (Fallback Tone.PolySynth)
@@ -524,6 +606,8 @@ export class PhosphorAnalogSynth {
 
       const topologyChanged =
         fPrev.enabled !== fNext.enabled ||
+        fPrev.type !== fNext.type ||
+        fPrev.rolloff !== fNext.rolloff ||
         (Math.abs(fPrev.drive ?? 0) > 0.02) !== (Math.abs(fNext.drive ?? 0) > 0.02) ||
         isPitchLfoPrev !== isPitchLfoNext ||
         Boolean(eqPrev?.enabled) !== Boolean(eqNext?.enabled) ||
@@ -1005,6 +1089,7 @@ export class PhosphorAnalogSynth {
     if (this.fxInputNode) try { this.fxInputNode.dispose(); } catch (_) {}
     if (this.driveNode) try { this.driveNode.dispose(); } catch (_) {}
     if (this.filterNode) try { this.filterNode.dispose(); } catch (_) {}
+    if (this.shelfFilterNode) try { this.shelfFilterNode.dispose(); } catch (_) {}
     if (this.lfoAmpNode) try { this.lfoAmpNode.dispose(); } catch (_) {}
     if (this.eqLowNode) try { this.eqLowNode.dispose(); } catch (_) {}
     if (this.eqLowMidNode) try { this.eqLowMidNode.dispose(); } catch (_) {}

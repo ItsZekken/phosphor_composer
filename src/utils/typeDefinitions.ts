@@ -93,11 +93,21 @@ export interface ADSRConfig {
   release: number; // 0.001 to 8.0s
 }
 
+export type SynthFilterType =
+  | 'lowpass'
+  | 'highpass'
+  | 'bandpass'
+  | 'notch'
+  | 'lowshelf'
+  | 'highshelf'
+  | 'peaking';
+
 export interface FilterConfig {
   enabled: boolean;
-  type: 'lowpass' | 'highpass' | 'bandpass' | 'notch';
+  type: SynthFilterType;
   frequency: number; // 20 to 20000 Hz
   Q: number;         // 0.1 to 20
+  gain?: number;     // -15 to +15 dB (para lowshelf, highshelf, peaking)
   rolloff?: -12 | -24;
   drive?: number;    // 0.0 to 1.0 (analog saturation)
   driveType?: 'warm' | 'tube' | 'tape' | 'fuzz';

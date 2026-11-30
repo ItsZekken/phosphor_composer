@@ -1,13 +1,12 @@
 /**
  * InstrumentStudioModal.tsx
- * Contenedor VST unificado para todos los instrumentos de Phosphor Composer.
- * Soporta dos vistas fluidas intercambiables en 1 clic:
- * - 'browser': Cuadrícula visual grande de instrumentos registrados (con arte Phosphor y estado de pack).
- * - 'editor': Interfaz VST dedicada del instrumento activo (Phosphor Grand / Phosphor-1 / futuros).
+ * Chasis VST unificado para todos los instrumentos de Phosphor Composer.
+ * Tanto la cuadrícula de instrumentos como Phosphor Grand y Phosphor-1 comparten
+ * exactamente la misma ventana, cabecera minimalista, paleta y lenguaje visual abierto.
  */
 
 import React, { useEffect } from 'react';
-import { LayoutGrid, Sliders, X } from 'lucide-react';
+import { LayoutGrid, X } from 'lucide-react';
 import './instrumentStudio.css';
 import { useSongStore } from '../../../store/songStore';
 import {
@@ -52,12 +51,8 @@ const InstrumentStudioModalContent: React.FC = () => {
     setInstrumentModalMode('editor');
   };
 
-  // En modo editor de Phosphor-1 (Synth), delegamos al editor analógico completo con switcher integrado
-  if (instrumentModalMode === 'editor' && activeInstrumentId === 'synth') {
-    return <AnalogSynthEditor onOpenBrowser={() => setInstrumentModalMode('browser')} />;
-  }
-
   const isBrowser = instrumentModalMode === 'browser';
+  const isSynthEditor = !isBrowser && activeInstrumentId === 'synth';
 
   return (
     <div
@@ -65,43 +60,54 @@ const InstrumentStudioModalContent: React.FC = () => {
       onClick={() => setSynthModalOpen(false)}
     >
       <div
-        className={`instrument-studio-container ${isBrowser ? 'is-browser' : 'is-editor'}`}
+        className={`instrument-studio-container ${
+          isBrowser ? 'is-browser' : isSynthEditor ? 'is-synth' : 'is-piano'
+        }`}
+        style={{ '--studio-accent': activeDef.accentColor } as React.CSSProperties}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Cabecera única compartida por Browser, Phosphor Grand y Phosphor-1 */}
         <div className="instrument-studio-header">
           <div className="instrument-studio-header-left">
-            <div className="instrument-studio-channel-tag">
-              <span
-                className="instrument-studio-channel-dot"
-                style={{
-                  backgroundColor: channel?.color || activeDef.accentColor,
-                  color: channel?.color || activeDef.accentColor
-                }}
-              />
-              <span className="instrument-studio-channel-name">
-                {channel?.name || editingChannelId}
-              </span>
-            </div>
+            {isBrowser ? (
+              <div className="instrument-studio-channel-tag">
+                <span
+                  className="instrument-studio-channel-dot"
+                  style={{
+                    backgroundColor: channel?.color || activeDef.accentColor,
+                    color: channel?.color || activeDef.accentColor
+                  }}
+                />
+                <span className="instrument-studio-channel-name">
+                  {channel?.name || editingChannelId}
+                </span>
+                <span className="instrument-studio-header-sep" />
+                <span className="instrument-studio-header-sub">Instrumentos</span>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="instrument-studio-grid-btn"
+                  onClick={() => setInstrumentModalMode('browser')}
+                  title="Cambiar instrumento"
+                >
+                  <LayoutGrid size={13} />
+                  <span>Instrumentos</span>
+                </button>
 
-            <div className="instrument-studio-mode-tabs">
-              <button
-                type="button"
-                className={`instrument-studio-mode-btn ${isBrowser ? 'active' : ''}`}
-                onClick={() => setInstrumentModalMode('browser')}
-              >
-                <LayoutGrid size={12} />
-                <span>INSTRUMENTOS</span>
-              </button>
-              <button
-                type="button"
-                className={`instrument-studio-mode-btn ${!isBrowser ? 'active' : ''}`}
-                onClick={() => setInstrumentModalMode('editor')}
-              >
-                <InstrumentMiniIcon instrumentId={activeInstrumentId} size={12} color={activeDef.accentColor} />
-                <span>{activeDef.name.toUpperCase()}</span>
-                <Sliders size={11} style={{ opacity: 0.7 }} />
-              </button>
-            </div>
+                <span className="instrument-studio-header-sep" />
+
+                <div className="instrument-studio-active-brand">
+                  <InstrumentMiniIcon
+                    instrumentId={activeInstrumentId}
+                    size={15}
+                    color={activeDef.accentColor}
+                  />
+                  <span className="instrument-studio-brand-title">{activeDef.name}</span>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="instrument-studio-header-right">
@@ -117,13 +123,16 @@ const InstrumentStudioModalContent: React.FC = () => {
           </div>
         </div>
 
+        {/* Contenido VST en espacio abierto */}
         {isBrowser ? (
           <InstrumentBrowserGrid
             activeInstrumentId={activeInstrumentId}
             onSelectInstrument={handleSelectInstrument}
           />
-        ) : (
+        ) : activeInstrumentId === 'piano' ? (
           <PianoInstrumentEditor channelId={editingChannelId} />
+        ) : (
+          <AnalogSynthEditor embedded />
         )}
       </div>
     </div>

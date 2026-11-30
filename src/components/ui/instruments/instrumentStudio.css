@@ -1,17 +1,19 @@
 /* ============================================================================
-   INSTRUMENT STUDIO MODAL — VST MINIMALISTA PHOSPHOR (GRID + PHOSPHOR GRAND)
+   INSTRUMENT STUDIO — CHASIS VST UNIFICADO DE ESPACIO ABIERTO (PHOSPHOR)
+   Comparte exactamente la misma ventana, cabecera, paleta y filosofía sin cajas
+   anidadas para: Cuadrícula de Instrumentos · Phosphor Grand · Phosphor-1.
    ============================================================================ */
 
 .instrument-studio-overlay {
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: rgba(7, 5, 12, 0.78);
-  backdrop-filter: blur(8px);
+  background: rgba(7, 5, 13, 0.78);
+  backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 18px;
   animation: instStudioFadeIn 0.14s ease-out;
 }
 
@@ -21,35 +23,44 @@
 }
 
 .instrument-studio-container {
-  width: min(860px, 95vw);
-  max-height: 90vh;
+  width: min(880px, 95vw);
+  max-height: 92vh;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #191524 0%, #120f1a 100%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 10px;
+  background: linear-gradient(180deg, #171323 0%, #110e1a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.72),
+    0 28px 72px rgba(0, 0, 0, 0.72),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
   overflow: hidden;
   user-select: none;
+  transition: width 0.16s ease;
 }
 
 .instrument-studio-container.is-browser {
   width: min(760px, 94vw);
 }
 
-/* --- CABECERA UNIFICADA --- */
+.instrument-studio-container.is-piano {
+  width: min(860px, 95vw);
+}
+
+.instrument-studio-container.is-synth {
+  width: min(1060px, 96vw);
+}
+
+/* --- CABECERA ÚNICA COMPARTIDA --- */
 .instrument-studio-header {
   height: 46px;
   min-height: 46px;
-  padding: 0 14px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: rgba(12, 10, 19, 0.75);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(11, 9, 18, 0.6);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .instrument-studio-header-left {
@@ -62,7 +73,7 @@
 .instrument-studio-channel-tag {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -75,55 +86,66 @@
 }
 
 .instrument-studio-channel-name {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #ece6f7;
-  text-transform: uppercase;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #efeaf9;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 220px;
+  max-width: 240px;
 }
 
-.instrument-studio-mode-tabs {
-  display: inline-flex;
-  align-items: center;
-  background: rgba(8, 6, 14, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
-  padding: 2px;
-  gap: 2px;
+.instrument-studio-header-sep {
+  width: 1px;
+  height: 15px;
+  background: rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
 }
 
-.instrument-studio-mode-btn {
-  height: 25px;
-  padding: 0 10px;
-  border-radius: 4px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #9b92b3;
+.instrument-studio-header-sub {
   font-family: 'Share Tech Mono', monospace;
   font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8f86a6;
+}
+
+.instrument-studio-grid-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: #b7aed0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
   transition: all 0.12s ease;
 }
 
-.instrument-studio-mode-btn:hover {
-  color: #ece6f7;
-  background: rgba(255, 255, 255, 0.05);
+.instrument-studio-grid-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
 }
 
-.instrument-studio-mode-btn.active {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.14);
+.instrument-studio-active-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.instrument-studio-brand-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #f5f1fc;
 }
 
 .instrument-studio-header-right {
@@ -133,14 +155,14 @@
 }
 
 .instrument-studio-icon-btn {
-  height: 28px;
+  height: 26px;
   padding: 0 9px;
   border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(255, 255, 255, 0.03);
-  color: #c2b9d8;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  color: #bdb4d6;
   font-family: 'Share Tech Mono', monospace;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   display: inline-flex;
@@ -153,17 +175,17 @@
 
 .instrument-studio-icon-btn:hover:not(:disabled) {
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .instrument-studio-icon-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.32;
   cursor: not-allowed;
 }
 
 .instrument-studio-icon-btn.is-audition {
-  border-color: rgba(96, 165, 250, 0.36);
+  border-color: rgba(96, 165, 250, 0.35);
   color: #93c5fd;
   background: rgba(96, 165, 250, 0.1);
 }
@@ -177,10 +199,10 @@
 .instrument-studio-close-btn {
   width: 28px;
   height: 28px;
-  border-radius: 5px;
+  border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
-  color: #9b92b3;
+  color: #948aad;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -191,47 +213,18 @@
 .instrument-studio-close-btn:hover {
   color: #fff;
   background: rgba(239, 68, 68, 0.18);
-  border-color: rgba(239, 68, 68, 0.4);
+  border-color: rgba(239, 68, 68, 0.38);
 }
 
-/* Botón switcher integrado en la cabecera de Phosphor-1 (SynthConfigModal) */
-.synth-switch-instrument-btn {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 4px;
-  border: 1px solid rgba(167, 139, 250, 0.35);
-  background: rgba(167, 139, 250, 0.1);
-  color: #d8c8ff;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  transition: all 0.12s ease;
-  flex-shrink: 0;
-}
-
-.synth-switch-instrument-btn:hover {
-  background: rgba(167, 139, 250, 0.22);
-  border-color: rgba(167, 139, 250, 0.75);
-  color: #fff;
-}
-
-/* --- CUADRÍCULA VISUAL DE INSTRUMENTOS (BROWSER) --- */
+/* --- CUADRÍCULA VISUAL DE INSTRUMENTOS (LIMPIA, SIN CLUTTER) --- */
 .instrument-browser-body {
   padding: 20px;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
 }
 
 .instrument-browser-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
   gap: 14px;
 }
 
@@ -242,34 +235,33 @@
   text-align: left;
   padding: 12px;
   gap: 10px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: linear-gradient(180deg, rgba(28, 24, 41, 0.92) 0%, rgba(19, 16, 29, 0.96) 100%);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
   cursor: pointer;
   transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.16s ease, background 0.14s ease;
 }
 
 .instrument-browser-card:hover {
   transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--card-accent, #a78bfa) 58%, transparent);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 18px color-mix(in srgb, var(--card-accent, #a78bfa) 14%, transparent);
+  background: rgba(255, 255, 255, 0.045);
+  border-color: color-mix(in srgb, var(--card-accent, #a78bfa) 56%, transparent);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
 }
 
 .instrument-browser-card.is-active {
-  border-color: color-mix(in srgb, var(--card-accent, #a78bfa) 82%, transparent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--card-accent, #a78bfa) 13%, #1c1829) 0%, #141020 100%);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--card-accent, #a78bfa) 30%, transparent),
-    0 12px 28px rgba(0, 0, 0, 0.44);
+  border-color: color-mix(in srgb, var(--card-accent, #a78bfa) 78%, transparent);
+  background: color-mix(in srgb, var(--card-accent, #a78bfa) 9%, rgba(255, 255, 255, 0.02));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--card-accent, #a78bfa) 22%, transparent);
 }
 
 .instrument-card-art-frame {
+  position: relative;
   width: 100%;
   aspect-ratio: 280 / 124;
-  border-radius: 6px;
+  border-radius: 7px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: #0d0a15;
+  background: #0d0a16;
 }
 
 .instrument-hero-svg {
@@ -278,10 +270,41 @@
   display: block;
 }
 
+.instrument-card-check-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--card-accent, #a78bfa);
+  color: #0e0b16;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.instrument-card-loading-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22px;
+  padding: 0 8px;
+  background: rgba(11, 9, 18, 0.85);
+  color: #93c5fd;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.58rem;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .instrument-card-meta {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .instrument-card-title-row {
@@ -293,10 +316,9 @@
 
 .instrument-card-name {
   font-family: 'Outfit', sans-serif;
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   font-weight: 600;
   color: #f4f0fc;
-  letter-spacing: 0.01em;
 }
 
 .instrument-card-category {
@@ -304,108 +326,107 @@
   font-size: 0.54rem;
   font-weight: 700;
   letter-spacing: 0.06em;
-  padding: 2px 5px;
-  border-radius: 3px;
-  border: 1px solid color-mix(in srgb, var(--card-accent, #a78bfa) 40%, transparent);
   color: var(--card-accent, #a78bfa);
-  background: rgba(0, 0, 0, 0.28);
+  opacity: 0.85;
 }
 
 .instrument-card-tagline {
   font-family: 'Outfit', sans-serif;
   font-size: 0.72rem;
-  color: #9b92b3;
-}
-
-.instrument-card-footer {
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.instrument-pack-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.58rem;
   color: #8f86a6;
 }
 
-.instrument-pack-status.is-ready {
-  color: #6ee7b7;
-}
-
-.instrument-pack-status.is-loading {
-  color: #93c5fd;
-}
-
-.instrument-pack-status.is-error {
-  color: #fca5a5;
-}
-
-.instrument-card-active-pill {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  color: var(--card-accent, #ffd875);
-}
-
-/* Tarjeta extensible para futuros instrumentos */
 .instrument-browser-card.is-coming-soon {
   border-style: dashed;
-  border-color: rgba(255, 255, 255, 0.09);
-  background: rgba(16, 13, 25, 0.45);
+  border-color: rgba(255, 255, 255, 0.08);
+  background: transparent;
   cursor: default;
   align-items: center;
   justify-content: center;
-  min-height: 204px;
+  min-height: 176px;
   text-align: center;
-  gap: 8px;
-  color: #7c7394;
+  gap: 6px;
+  color: #6d6584;
 }
 
 .instrument-browser-card.is-coming-soon:hover {
   transform: none;
   box-shadow: none;
-  border-color: rgba(255, 255, 255, 0.13);
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.1);
 }
 
 .instrument-coming-soon-title {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #948aad;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #8d84a6;
 }
 
 .instrument-coming-soon-sub {
   font-family: 'Outfit', sans-serif;
   font-size: 0.7rem;
-  color: #6e6685;
-  max-width: 170px;
+  color: #635b7a;
 }
 
-/* --- EDITOR VST MINIMALISTA: PHOSPHOR GRAND (PIANO SAMPLER) --- */
-.piano-vst-body {
-  padding: 16px 18px 18px;
+/* ============================================================================
+   LIENZO ABIERTO COMPARTIDO (SIN CAJAS ANIDADAS)
+   ============================================================================ */
+
+.vst-open-canvas {
   display: flex;
   flex-direction: column;
-  gap: 14px;
   overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 
-.piano-vst-preset-bar {
+.vst-subbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding: 10px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  background: rgba(255, 255, 255, 0.012);
   flex-wrap: wrap;
+}
+
+.vst-subbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vst-section-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  color: #8e85a6;
+  text-transform: uppercase;
+}
+
+.vst-kicker-val {
+  color: rgba(147, 197, 253, 0.78);
+  letter-spacing: 0.04em;
+}
+
+/* --- PHOSPHOR GRAND (ESPACIO ABIERTO SIN CAJAS) --- */
+.piano-vst-loading-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 18px;
+  background: rgba(96, 165, 250, 0.08);
+  border-bottom: 1px solid rgba(96, 165, 250, 0.2);
+  color: #93c5fd;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.64rem;
 }
 
 .piano-vst-presets {
@@ -417,116 +438,90 @@
 
 .piano-vst-preset-chip {
   height: 24px;
-  padding: 0 10px;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(14, 11, 22, 0.72);
-  color: #a79ec0;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  padding: 0 11px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.035);
+  color: #9e95b8;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 500;
   cursor: pointer;
   transition: all 0.12s ease;
 }
 
 .piano-vst-preset-chip:hover {
   color: #fff;
-  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .piano-vst-preset-chip.active {
   color: #dbeafe;
   background: rgba(96, 165, 250, 0.18);
-  border-color: rgba(96, 165, 250, 0.72);
-  box-shadow: 0 0 10px rgba(96, 165, 250, 0.18);
+  border-color: rgba(96, 165, 250, 0.45);
 }
 
-/* Hero compacto: ilustración Phosphor Grand + curva ADSR viva */
-.piano-vst-hero-row {
+.piano-vst-hero-open {
   display: grid;
-  grid-template-columns: 220px 1fr;
-  gap: 12px;
-  align-items: stretch;
+  grid-template-columns: 230px 1fr;
+  gap: 22px;
+  padding: 18px 22px;
+  align-items: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
 }
 
 @media (max-width: 680px) {
-  .piano-vst-hero-row {
+  .piano-vst-hero-open {
     grid-template-columns: 1fr;
   }
 }
 
-.piano-vst-hero-art {
-  border-radius: 7px;
+.piano-vst-hero-art-open {
+  border-radius: 8px;
   overflow: hidden;
-  border: 1px solid rgba(96, 165, 250, 0.22);
-  background: #0d0a16;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  opacity: 0.94;
 }
 
-.piano-vst-adsr-display {
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: radial-gradient(circle at 50% 0%, rgba(96, 165, 250, 0.09), rgba(11, 9, 18, 0.94) 72%);
-  padding: 8px 12px 6px;
+.piano-vst-adsr-open {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  min-height: 98px;
-}
-
-.piano-vst-display-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.58rem;
-  letter-spacing: 0.08em;
-  color: rgba(147, 197, 253, 0.72);
+  gap: 8px;
 }
 
 .piano-vst-adsr-svg {
   width: 100%;
-  height: 68px;
+  height: 74px;
   display: block;
 }
 
-/* Módulos hardware de knobs (ENV · TONE · SPACE) */
-.piano-vst-modules-grid {
+.piano-vst-sections-open {
   display: grid;
-  grid-template-columns: 1.15fr 0.9fr 1.35fr;
-  gap: 12px;
+  grid-template-columns: 1.15fr 0.92fr 1.32fr;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
 }
 
 @media (max-width: 760px) {
-  .piano-vst-modules-grid {
+  .piano-vst-sections-open {
     grid-template-columns: 1fr;
   }
 }
 
-.piano-vst-module {
-  background: rgba(13, 10, 21, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 8px;
-  padding: 10px 12px 12px;
+.vst-open-col {
+  padding: 16px 18px 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
-.piano-vst-module-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: #8f86a6;
-  padding-bottom: 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+.vst-open-col + .vst-open-col {
+  border-left: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+@media (max-width: 760px) {
+  .vst-open-col + .vst-open-col {
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.055);
+  }
 }
 
 .piano-vst-knobs-row {
@@ -547,8 +542,8 @@
   height: 18px;
   padding: 0 5px;
   border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
   color: #8f86a6;
   font-family: 'Share Tech Mono', monospace;
   font-size: 0.54rem;
@@ -559,38 +554,36 @@
 
 .piano-vst-div-btn:hover {
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.09);
 }
 
 .piano-vst-div-btn.active {
   color: #ffd875;
-  border-color: rgba(255, 216, 117, 0.65);
-  background: rgba(255, 216, 117, 0.14);
+  border-color: rgba(255, 216, 117, 0.45);
+  background: rgba(255, 216, 117, 0.12);
 }
 
-/* Mini tira de audición interactiva al pie del VST de Piano */
 .piano-vst-audition-strip {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 4px;
+  justify-content: center;
+  padding: 10px 18px 14px;
 }
 
 .piano-vst-mini-keys {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .piano-vst-key-btn {
-  height: 24px;
-  min-width: 30px;
-  padding: 0 7px;
-  border-radius: 4px;
-  border: 1px solid rgba(96, 165, 250, 0.22);
-  background: rgba(16, 13, 26, 0.85);
-  color: #c7d9f8;
+  height: 25px;
+  min-width: 34px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(96, 165, 250, 0.18);
+  background: rgba(255, 255, 255, 0.025);
+  color: #bfd6fb;
   font-family: 'Share Tech Mono', monospace;
   font-size: 0.62rem;
   font-weight: 700;
@@ -599,27 +592,233 @@
 }
 
 .piano-vst-key-btn:hover {
-  border-color: rgba(96, 165, 250, 0.65);
-  background: rgba(96, 165, 250, 0.16);
+  border-color: rgba(96, 165, 250, 0.55);
+  background: rgba(96, 165, 250, 0.14);
   color: #fff;
 }
 
 .piano-vst-key-btn:active {
   transform: translateY(1px);
-  background: rgba(96, 165, 250, 0.3);
+  background: rgba(96, 165, 250, 0.26);
 }
 
-.piano-vst-loading-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
+/* ============================================================================
+   PHOSPHOR-1 (ANALOG SYNTH) — REDISEÑO EN ESPACIO ABIERTO UNIFICADO
+   Elimina cajas dentro de cajas y alinea 100% con la estética de Phosphor Grand
+   ============================================================================ */
+
+.synth-vst-canvas {
+  background: transparent;
+}
+
+.synth-vst-canvas .synth-vst-subbar {
+  padding: 9px 16px;
+}
+
+.synth-vst-canvas .synth-header-left,
+.synth-vst-canvas .synth-header-right {
+  gap: 6px;
+}
+
+.synth-vst-canvas .synth-action-btn {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  color: #c2b9d8;
+}
+
+.synth-vst-canvas .synth-action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.synth-vst-canvas .synth-test-btn {
+  border-color: rgba(167, 139, 250, 0.38);
+  background: rgba(167, 139, 250, 0.12);
+  color: #ddd6fe;
+}
+
+.synth-vst-canvas .synth-chord-btn {
+  border-color: rgba(56, 189, 248, 0.34);
+  background: rgba(56, 189, 248, 0.1);
+  color: #bae6fd;
+}
+
+/* Rack principal: 3 columnas abiertas separadas solo por líneas de 1px */
+.synth-vst-canvas .synth-modal-rack {
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  grid-template-columns: 1fr 1.12fr 0.96fr;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 920px) {
+  .synth-vst-canvas .synth-modal-rack {
+    grid-template-columns: 1fr;
+  }
+}
+
+.synth-vst-canvas .synth-rack-module {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 14px 16px 16px !important;
+}
+
+.synth-vst-canvas .synth-rack-module + .synth-rack-module {
+  border-left: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+@media (max-width: 920px) {
+  .synth-vst-canvas .synth-rack-module + .synth-rack-module {
+    border-left: none !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+  }
+}
+
+.synth-vst-canvas .module-title {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 0 10px 0 !important;
+  margin-bottom: 4px;
+  color: #9b92b3 !important;
+  font-size: 0.64rem !important;
+  letter-spacing: 0.1em !important;
+}
+
+.synth-vst-canvas .module-content {
+  padding: 0 !important;
+  gap: 12px !important;
+  background: transparent !important;
+}
+
+/* Eliminar cajas interiores de OSC 1, OSC 2, SUB/NOISE/GLIDE, DRIVE y SCOPE */
+.synth-vst-canvas .osc-block,
+.synth-vst-canvas .osc-sub-noise-row,
+.synth-vst-canvas .synth-drive-bay,
+.synth-vst-canvas .synth-monitor-bay,
+.synth-vst-canvas .filter-graph-wrapper,
+.synth-vst-canvas .env-graph-wrapper {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.synth-vst-canvas .osc-block + .osc-block,
+.synth-vst-canvas .osc-sub-noise-row,
+.synth-vst-canvas .synth-drive-bay,
+.synth-vst-canvas .synth-monitor-bay {
+  padding-top: 12px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.055) !important;
+}
+
+.synth-vst-canvas .bay-header {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 0 6px 0 !important;
+}
+
+.synth-vst-canvas .graph-header {
+  padding: 0 0 4px 0 !important;
+  background: transparent !important;
+}
+
+/* Gráficos abiertos de Filtro, ADSR y Osciloscopio */
+.synth-vst-canvas .filter-svg-canvas,
+.synth-vst-canvas .env-svg-canvas,
+.synth-vst-canvas .synth-scope-canvas {
+  width: 100%;
   border-radius: 6px;
-  border: 1px dashed rgba(96, 165, 250, 0.45);
-  background: rgba(96, 165, 250, 0.08);
-  color: #93c5fd;
+  background: rgba(9, 7, 16, 0.52) !important;
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+}
+
+.synth-vst-canvas .filter-svg-canvas {
+  height: 82px;
+  cursor: crosshair;
+}
+
+/* Grid de 9 tipos de filtro (LP 12/24, HP 12/24, BP, NOTCH, LOW, HIGH, PEAK) */
+.filter-type-grid-extended {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 4px !important;
+}
+
+.synth-vst-canvas .filter-type-pill {
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.025);
+  color: #9a91b2;
   font-family: 'Share Tech Mono', monospace;
-  font-size: 0.64rem;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  transition: all 0.12s ease;
+}
+
+.synth-vst-canvas .filter-type-pill:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(167, 139, 250, 0.35);
+}
+
+.synth-vst-canvas .filter-type-pill.active {
+  color: #ede9fe;
+  background: rgba(167, 139, 250, 0.22);
+  border-color: rgba(167, 139, 250, 0.72);
+  box-shadow: 0 0 8px rgba(167, 139, 250, 0.2);
+}
+
+.synth-vst-canvas .wave-btn,
+.synth-vst-canvas .drive-type-card {
+  border-radius: 5px !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+}
+
+.synth-vst-canvas .wave-btn.active {
+  background: rgba(167, 139, 250, 0.18) !important;
+  border-color: rgba(167, 139, 250, 0.65) !important;
+  color: #f3efff !important;
+}
+
+.synth-vst-canvas .drive-type-card.active {
+  background: rgba(249, 115, 22, 0.14) !important;
+  border-color: rgba(249, 115, 22, 0.62) !important;
+}
+
+/* Dock inferior FX + EQ + MASTER: abierto con líneas divisoras de 1px */
+.synth-vst-canvas .synth-fx-dock {
+  padding: 0 !important;
+  gap: 0 !important;
+  background: rgba(10, 8, 17, 0.32) !important;
+  border: none !important;
+}
+
+.synth-vst-canvas .fx-dock-card {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 12px 13px 14px !important;
+}
+
+.synth-vst-canvas .fx-dock-card + .fx-dock-card {
+  border-left: 1px solid rgba(255, 255, 255, 0.055) !important;
+}
+
+.synth-vst-canvas .fx-dock-header {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 0 8px 0 !important;
 }
 
 /* --- BOTÓN UNIFICADO EN CHORD PALETTE Y PIANO ROLL (ChannelInstrumentControl) --- */

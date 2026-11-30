@@ -17,6 +17,7 @@
 import * as Tone from 'tone';
 import type { SynthSettings } from '../../../utils/typeDefinitions';
 import { noteToMidi } from '../../music/pitchClass';
+import { normalizeSynthSettings } from './synthPresets';
 import { PhosphorWasmEngine, getCompiledPhosphorWasmModuleSync } from '../wasm/PhosphorWasmDSP';
 
 export interface Voice {
@@ -74,9 +75,10 @@ export interface SynthParams {
   noiseType: 'white' | 'pink';
   noiseVol: number;
   filterEnabled: boolean;
-  filterType: 'lowpass' | 'highpass' | 'bandpass' | 'notch';
+  filterType: 'lowpass' | 'highpass' | 'bandpass' | 'notch' | 'lowshelf' | 'highshelf' | 'peaking';
   filterFreq: number;
   filterQ: number;
+  filterGain?: number;
   filterRolloff?: -12 | -24 | -48;
   filterDrive: number;
   filterDriveType?: 'tube' | 'tape' | 'fuzz' | 'warm';
@@ -1123,9 +1125,17 @@ export function renderSynthTrackOffline(
 
   const sortedEvents = [...events].sort((a, b) => a.timeSeconds - b.timeSeconds);
 
+  const normalized = normalizeSynthSettings(settings);
+  const f = normalized.filter;
+  const isExtendedFilter =
+    Boolean(f?.enabled) &&
+    (f.type === 'lowshelf' || f.type === 'highshelf' || f.type === 'peaking');
+
   const kernel = new PhosphorDSPKernel(sampleRate, { useWasm: true, includeFx });
   kernel.setBpm(bpm);
-  kernel.setSettings(settings);
+  kernel.setSettings(
+    isExtendedFilter ? { ...normalized, filter: { ...f, enabled: false } } : normalized
+  );
 
   const blockSize = 128;
   const tempL = new Float32Array(blockSize);
@@ -1160,6 +1170,68 @@ export function renderSynthTrackOffline(
       // Todas las notas han terminado y sus colas de release llegaron a reposo.
       // El resto del buffer Float32Array ya contiene ceros deterministas (silencio).
       break;
+    }
+  }
+
+  // Post-biquad determinista 1:1 para filtros Shelf / Peaking en render offline
+  if (isExtendedFilter) {
+    const gainDb = Math.max(-15, Math.min(15, f.gain ?? 0));
+    if (Math.abs(gainDb) >= 0.05) {
+      const A = Math.pow(10, gainDb / 40);
+      const w0 = (2 * Math.PI * Math.max(20, Math.min(sampleRate * 0.48, f.frequency))) / sampleRate;
+      const cosW = Math.cos(w0);
+      const sinW = Math.sin(w0);
+      const safeQ = Math.max(0.1, Math.min(20, f.Q || 1));
+
+      let b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+      if (f.type === 'peaking') {
+        const alpha = sinW / (2 * safeQ);
+        b0 = 1 + alpha * A;
+        b1 = -2 * cosW;
+        b2 = 1 - alpha * A;
+        a0 = 1 + alpha / A;
+        a1 = -2 * cosW;
+        a2 = 1 - alpha / A;
+      } else if (f.type === 'lowshelf') {
+        const alpha = (sinW / 2) * Math.SQRT2;
+        const aPlus1 = A + 1;
+        const aMinus1 = A - 1;
+        const twoSqrtAlpha = 2 * Math.sqrt(A) * alpha;
+        b0 = A * (aPlus1 - aMinus1 * cosW + twoSqrtAlpha);
+        b1 = 2 * A * (aMinus1 - aPlus1 * cosW);
+        b2 = A * (aPlus1 - aMinus1 * cosW - twoSqrtAlpha);
+        a0 = aPlus1 + aMinus1 * cosW + twoSqrtAlpha;
+        a1 = -2 * (aMinus1 + aPlus1 * cosW);
+        a2 = aPlus1 + aMinus1 * cosW - twoSqrtAlpha;
+      } else if (f.type === 'highshelf') {
+        const alpha = (sinW / 2) * Math.SQRT2;
+        const aPlus1 = A + 1;
+        const aMinus1 = A - 1;
+        const twoSqrtAlpha = 2 * Math.sqrt(A) * alpha;
+        b0 = A * (aPlus1 + aMinus1 * cosW + twoSqrtAlpha);
+        b1 = -2 * A * (aMinus1 + aPlus1 * cosW);
+        b2 = A * (aPlus1 + aMinus1 * cosW - twoSqrtAlpha);
+        a0 = aPlus1 - aMinus1 * cosW + twoSqrtAlpha;
+        a1 = 2 * (aMinus1 - aPlus1 * cosW);
+        a2 = aPlus1 - aMinus1 * cosW - twoSqrtAlpha;
+      }
+
+      const invA0 = 1 / a0;
+      const nb0 = b0 * invA0, nb1 = b1 * invA0, nb2 = b2 * invA0;
+      const na1 = a1 * invA0, na2 = a2 * invA0;
+
+      const processCh = (buf: Float32Array) => {
+        let z1 = 0, z2 = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const x = buf[i];
+          const y = nb0 * x + z1;
+          z1 = nb1 * x - na1 * y + z2;
+          z2 = nb2 * x - na2 * y;
+          buf[i] = y;
+        }
+      };
+      processCh(left);
+      processCh(right);
     }
   }
 

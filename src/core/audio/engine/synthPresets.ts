@@ -798,6 +798,9 @@ export function normalizeSynthSettings(raw?: Partial<SynthSettings> | null): Syn
     type: raw.filter?.type || base.filter.type,
     frequency: typeof raw.filter?.frequency === 'number' ? Math.max(20, Math.min(20000, raw.filter.frequency)) : base.filter.frequency,
     Q: typeof raw.filter?.Q === 'number' ? Math.max(0.1, Math.min(20, raw.filter.Q)) : base.filter.Q,
+    gain: typeof raw.filter?.gain === 'number' && Number.isFinite(raw.filter.gain)
+      ? Math.max(-15, Math.min(15, raw.filter.gain))
+      : (base.filter.gain ?? 0),
     rolloff: raw.filter?.rolloff || base.filter.rolloff,
     drive: typeof raw.filter?.drive === 'number' ? raw.filter.drive : base.filter.drive,
     driveType: raw.filter?.driveType || base.filter.driveType || 'tube',

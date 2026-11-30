@@ -1,8 +1,8 @@
 /**
  * PianoInstrumentEditor.tsx
- * Interfaz VST moderna y minimalista para Phosphor Grand (Sampler Acústico).
- * Pura interactividad con RotaryKnobs, curva ADSR viva en SVG, presets curados
- * y controles de Tone, Dynamics, Reverb y Delay sincronizado al BPM.
+ * Interfaz VST moderna y minimalista en espacio abierto para Phosphor Grand.
+ * Sin cajas dentro de cajas: divisiones sutiles de 1px, curva ADSR fluida,
+ * RotaryKnobs directos, presets en 1 clic y audición inmediata.
  */
 
 import React, { useMemo, useState } from 'react';
@@ -85,7 +85,6 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
     pastePianoSettings(channelId);
   };
 
-  // Notas rápidas en la tonalidad actual para audición inmediata
   const auditionNotes = useMemo(() => {
     const scaleNotes = getScaleNotes(currentKey, currentScale);
     const base = scaleNotes.slice(0, 5);
@@ -99,24 +98,22 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
     });
   };
 
-  // Curva SVG viva del ADSR (coordenadas normalizadas dentro de 320×68)
   const adsrGeometry = useMemo(() => {
     const { attack, decay, sustain, release } = settings.envelope;
-    const x0 = 8;
-    const yBottom = 60;
+    const x0 = 6;
+    const yBottom = 64;
     const yTop = 10;
     const usableH = yBottom - yTop;
 
-    // Mapeo visual proporcional (no lineal en attack para buena lectura)
-    const atkW = 8 + Math.pow(attack / 0.8, 0.55) * 68;
-    const decW = 24 + (decay / 4.0) * 76;
-    const holdW = 54;
-    const relW = 20 + (release / 3.5) * 74;
+    const atkW = 8 + Math.pow(attack / 0.8, 0.55) * 72;
+    const decW = 26 + (decay / 4.0) * 84;
+    const holdW = 64;
+    const relW = 22 + (release / 3.5) * 82;
 
     const xA = x0 + atkW;
     const xD = xA + decW;
     const xS = xD + holdW;
-    const xR = Math.min(312, xS + relW);
+    const xR = Math.min(354, xS + relW);
     const yS = yBottom - sustain * usableH;
 
     const linePath = `M ${x0} ${yBottom} L ${xA.toFixed(1)} ${yTop} Q ${(xA + decW * 0.35).toFixed(1)} ${yS.toFixed(1)}, ${xD.toFixed(1)} ${yS.toFixed(1)} L ${xS.toFixed(1)} ${yS.toFixed(1)} Q ${(xS + (xR - xS) * 0.35).toFixed(1)} ${yBottom}, ${xR.toFixed(1)} ${yBottom}`;
@@ -138,16 +135,16 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
   };
 
   return (
-    <div className="piano-vst-body">
+    <div className="vst-open-canvas piano-vst-canvas">
       {packState.status === 'loading' && (
         <div className="piano-vst-loading-banner">
           <Loader2 size={13} className="track-inst-spin" />
-          <span>Descargando banco acústico Phosphor Grand (9 muestras)...</span>
+          <span>Cargando muestras de Phosphor Grand...</span>
         </div>
       )}
 
-      {/* Barra de presets rápidos + utilidades */}
-      <div className="piano-vst-preset-bar">
+      {/* Banda superior: presets + utilidades + audición */}
+      <div className="vst-subbar">
         <div className="piano-vst-presets">
           {PIANO_PRESETS.map((preset) => (
             <button
@@ -161,12 +158,12 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
           ))}
         </div>
 
-        <div className="instrument-studio-header-right">
+        <div className="vst-subbar-actions">
           <button
             type="button"
             className="instrument-studio-icon-btn"
             onClick={handleCopy}
-            title="Copiar ajustes de Phosphor Grand"
+            title="Copiar ajustes"
           >
             {copiedNotice ? <Check size={12} style={{ color: '#60a5fa' }} /> : <Copy size={12} />}
           </button>
@@ -175,7 +172,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
             className="instrument-studio-icon-btn"
             onClick={handlePaste}
             disabled={!pianoClipboard}
-            title={pianoClipboard ? 'Pegar ajustes de Phosphor Grand' : 'Portapapeles vacío'}
+            title={pianoClipboard ? 'Pegar ajustes' : 'Portapapeles vacío'}
           >
             <ClipboardPaste size={12} />
           </button>
@@ -183,34 +180,44 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
             type="button"
             className="instrument-studio-icon-btn"
             onClick={handleReset}
-            title="Restablecer Concert Grand"
+            title="Restablecer"
           >
             <RotateCcw size={12} />
+          </button>
+          <button
+            type="button"
+            className="instrument-studio-icon-btn is-audition"
+            onClick={handleAuditionChord}
+            title="Escuchar acorde en la tonalidad actual"
+          >
+            <Play size={11} />
+            <span>TEST</span>
           </button>
         </div>
       </div>
 
-      {/* Hero visual: arte Phosphor Grand + curva ADSR reactiva */}
-      <div className="piano-vst-hero-row">
-        <div className="piano-vst-hero-art">
+      {/* Zona visual abierta: ilustración Phosphor Grand + curva ADSR viva sin cajas */}
+      <div className="piano-vst-hero-open">
+        <div className="piano-vst-hero-art-open">
           <InstrumentHeroArt instrumentId="piano" />
         </div>
 
-        <div className="piano-vst-adsr-display">
-          <div className="piano-vst-display-top">
-            <span>ENVELOPE RESPONSE</span>
-            <span>
+        <div className="piano-vst-adsr-open">
+          <div className="vst-section-kicker">
+            <span>ENVELOPE</span>
+            <span className="vst-kicker-val">
               {formatTimeMs(settings.envelope.attack)} · {formatTimeMs(settings.envelope.release)}
             </span>
           </div>
-          <svg viewBox="0 0 320 68" className="piano-vst-adsr-svg" aria-hidden="true">
+          <svg viewBox="0 0 360 72" className="piano-vst-adsr-svg" aria-hidden="true">
             <defs>
-              <linearGradient id="pianoAdsrFill" x1="0" y1="0" x2="0" y2="68" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.34" />
-                <stop offset="100%" stopColor="#60a5fa" stopOpacity="0.02" />
+              <linearGradient id="pianoAdsrFill" x1="0" y1="0" x2="0" y2="72" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#60a5fa" stopOpacity="0.01" />
               </linearGradient>
             </defs>
-            <line x1="8" y1="60" x2="312" y2="60" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+            <line x1="6" y1="64" x2="354" y2="64" stroke="rgba(255,255,255,0.07)" strokeWidth="1" />
+            <line x1="6" y1="37" x2="354" y2="37" stroke="rgba(255,255,255,0.035)" strokeDasharray="3 4" strokeWidth="1" />
             <path d={adsrGeometry.fillPath} fill="url(#pianoAdsrFill)" />
             <path
               d={adsrGeometry.linePath}
@@ -222,16 +229,16 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
             />
             <circle cx={adsrGeometry.xA} cy={adsrGeometry.yTop} r="3" fill="#dbeafe" />
             <circle cx={adsrGeometry.xD} cy={adsrGeometry.yS} r="3" fill="#60a5fa" />
-            <circle cx={adsrGeometry.xS} cy={adsrGeometry.yS} r="2.5" fill="#60a5fa" fillOpacity="0.7" />
+            <circle cx={adsrGeometry.xS} cy={adsrGeometry.yS} r="2.5" fill="#60a5fa" fillOpacity="0.65" />
           </svg>
         </div>
       </div>
 
-      {/* 3 Módulos minimalistas de knobs: ENV · TONE · SPACE */}
-      <div className="piano-vst-modules-grid">
-        {/* 1. ENVELOPE (ADSR) */}
-        <div className="piano-vst-module">
-          <div className="piano-vst-module-title">
+      {/* Zona abierta de knobs separada solo por líneas sutiles de 1px */}
+      <div className="piano-vst-sections-open">
+        {/* 1. ENVELOPE */}
+        <div className="vst-open-col">
+          <div className="vst-section-kicker">
             <span>ENV</span>
           </div>
           <div className="piano-vst-knobs-row">
@@ -243,7 +250,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={0.001}
               defaultValue={0.003}
               logScale
-              size={38}
+              size={40}
               accentColor="#60a5fa"
               displayValue={formatTimeMs(settings.envelope.attack)}
               onChange={(v) => updateEnv({ attack: v })}
@@ -256,7 +263,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={0.01}
               defaultValue={1.2}
               logScale
-              size={38}
+              size={40}
               accentColor="#60a5fa"
               displayValue={formatTimeMs(settings.envelope.decay)}
               onChange={(v) => updateEnv({ decay: v })}
@@ -269,7 +276,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={1}
               defaultValue={85}
               unit="%"
-              size={38}
+              size={40}
               accentColor="#60a5fa"
               onChange={(v) => updateEnv({ sustain: v / 100 })}
             />
@@ -281,7 +288,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={0.01}
               defaultValue={0.35}
               logScale
-              size={38}
+              size={40}
               accentColor="#60a5fa"
               displayValue={formatTimeMs(settings.envelope.release)}
               onChange={(v) => updateEnv({ release: v })}
@@ -290,8 +297,8 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
         </div>
 
         {/* 2. TONE & DYNAMICS */}
-        <div className="piano-vst-module">
-          <div className="piano-vst-module-title">
+        <div className="vst-open-col">
+          <div className="vst-section-kicker">
             <span>TONE</span>
           </div>
           <div className="piano-vst-knobs-row">
@@ -303,7 +310,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={10}
               defaultValue={11500}
               logScale
-              size={40}
+              size={42}
               accentColor="#38bdf8"
               displayValue={formatToneHz(settings.tone)}
               onChange={(v) => updateSettings({ tone: v })}
@@ -316,7 +323,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={1}
               defaultValue={75}
               unit="%"
-              size={38}
+              size={40}
               accentColor="#38bdf8"
               onChange={(v) => updateSettings({ dynamics: v / 100 })}
             />
@@ -327,7 +334,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               max={1.75}
               step={0.01}
               defaultValue={1.0}
-              size={38}
+              size={40}
               accentColor="#38bdf8"
               displayValue={formatGainDb(settings.masterGain)}
               onChange={(v) => updateSettings({ masterGain: v })}
@@ -335,11 +342,11 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
           </div>
         </div>
 
-        {/* 3. SPACE (REVERB + DELAY BPM SYNC) */}
-        <div className="piano-vst-module">
-          <div className="piano-vst-module-title">
+        {/* 3. SPACE */}
+        <div className="vst-open-col">
+          <div className="vst-section-kicker">
             <span>SPACE</span>
-            <div className="piano-vst-delay-div-bar" title="Subdivisión del Delay sincronizado al BPM">
+            <div className="piano-vst-delay-div-bar" title="Subdivisión del Delay">
               {PIANO_DELAY_DIVS.map((d) => (
                 <button
                   key={d.id}
@@ -361,7 +368,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={1}
               defaultValue={18}
               unit="%"
-              size={38}
+              size={40}
               accentColor="#ffd875"
               onChange={(v) => updateFx({ reverbMix: v / 100 })}
             />
@@ -373,7 +380,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={0.1}
               defaultValue={2.1}
               unit="s"
-              size={38}
+              size={40}
               accentColor="#ffd875"
               onChange={(v) => updateFx({ reverbDecay: v })}
             />
@@ -385,7 +392,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={1}
               defaultValue={0}
               unit="%"
-              size={38}
+              size={40}
               accentColor="#ffd875"
               onChange={(v) => updateFx({ delayMix: v / 100 })}
             />
@@ -397,7 +404,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
               step={1}
               defaultValue={32}
               unit="%"
-              size={38}
+              size={40}
               accentColor="#ffd875"
               onChange={(v) => updateFx({ delayFeedback: v / 100 })}
             />
@@ -405,7 +412,7 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
         </div>
       </div>
 
-      {/* Tira minimalista de audición en vivo */}
+      {/* Tira minimalista de notas rápidas */}
       <div className="piano-vst-audition-strip">
         <div className="piano-vst-mini-keys">
           {auditionNotes.map((note) => (
@@ -420,16 +427,6 @@ export const PianoInstrumentEditor: React.FC<PianoInstrumentEditorProps> = ({ ch
             </button>
           ))}
         </div>
-
-        <button
-          type="button"
-          className="instrument-studio-icon-btn is-audition"
-          onClick={handleAuditionChord}
-          title="Escuchar acorde de prueba en la tonalidad actual"
-        >
-          <Play size={11} />
-          <span>TEST</span>
-        </button>
       </div>
     </div>
   );

@@ -30,8 +30,7 @@ import {
   Check,
   Dices,
   Music,
-  ArrowLeftRight,
-  LayoutGrid
+  ArrowLeftRight
 } from 'lucide-react';
 import { toneEngine } from '../../audio/toneEngine';
 import { RotaryKnob } from './RotaryKnob';
@@ -50,6 +49,7 @@ import {
 } from '../../core/audio/engine/synthPresets';
 import type {
   OscWaveType,
+  SynthFilterType,
   SynthSettings,
   OscConfig,
   SubOscConfig,
@@ -60,6 +60,174 @@ import type {
   SynthFXConfig,
   SynthEQConfig
 } from '../../utils/typeDefinitions';
+
+function isShelfOrPeakFilter(type: SynthFilterType): boolean {
+  return type === 'lowshelf' || type === 'highshelf' || type === 'peaking';
+}
+
+const FILTER_TYPE_OPTIONS: ReadonlyArray<{
+  id: string;
+  label: string;
+  type: SynthFilterType;
+  rolloff: -12 | -24;
+  title: string;
+}> = [
+  { id: 'lowpass-12', label: 'LP 12', type: 'lowpass', rolloff: -12, title: 'Low-Pass 12 dB/oct (suave)' },
+  { id: 'lowpass-24', label: 'LP 24', type: 'lowpass', rolloff: -24, title: 'Low-Pass 24 dB/oct (profundo)' },
+  { id: 'highpass-12', label: 'HP 12', type: 'highpass', rolloff: -12, title: 'High-Pass 12 dB/oct (corte graves)' },
+  { id: 'highpass-24', label: 'HP 24', type: 'highpass', rolloff: -24, title: 'High-Pass 24 dB/oct (corte fuerte graves)' },
+  { id: 'bandpass-12', label: 'BP 12', type: 'bandpass', rolloff: -12, title: 'Band-Pass 12 dB/oct (banda suave)' },
+  { id: 'bandpass-24', label: 'BP 24', type: 'bandpass', rolloff: -24, title: 'Band-Pass 24 dB/oct (banda estrecha)' },
+  { id: 'notch', label: 'NOTCH', type: 'notch', rolloff: -12, title: 'Notch (muesca de fase)' },
+  { id: 'lowshelf', label: 'LOW', type: 'lowshelf', rolloff: -12, title: 'Low Shelf (curva de bajos ±15 dB)' },
+  { id: 'highshelf', label: 'HIGH', type: 'highshelf', rolloff: -12, title: 'High Shelf (curva de agudos ±15 dB)' },
+  { id: 'peaking', label: 'PEAK', type: 'peaking', rolloff: -12, title: 'Bell / Peak (campana resonante ±15 dB)' }
+];
+
+/**
+ * Calcula la respuesta en magnitud real (RBJ biquad) a lo largo de 20 Hz .. 20 kHz
+ * para dibujar la curva interactiva real del filtro en SVG.
+ */
+function buildFilterResponseCurve(
+  filter: FilterConfig,
+  width: number,
+  height: number
+): { path: string; fillPath: string; nodeX: number; nodeY: number; zeroDbY: number } {
+  const sr = 44100;
+  const f0 = Math.max(20, Math.min(20000, filter.frequency || 1000));
+  const Q = Math.max(0.25, Math.min(18, filter.Q || 1));
+  const gainDb = Math.max(-15, Math.min(15, filter.gain ?? 0));
+  const is24 =
+    filter.rolloff === -24 &&
+    (filter.type === 'lowpass' || filter.type === 'highpass' || filter.type === 'bandpass');
+
+  const w0 = (2 * Math.PI * Math.min(sr * 0.45, f0)) / sr;
+  const cosW0 = Math.cos(w0);
+  const sinW0 = Math.sin(w0);
+  const alpha = sinW0 / (2 * Q);
+  const A = Math.pow(10, gainDb / 40);
+
+  let b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+  switch (filter.type) {
+    case 'lowpass':
+      b0 = (1 - cosW0) / 2;
+      b1 = 1 - cosW0;
+      b2 = (1 - cosW0) / 2;
+      a0 = 1 + alpha;
+      a1 = -2 * cosW0;
+      a2 = 1 - alpha;
+      break;
+    case 'highpass':
+      b0 = (1 + cosW0) / 2;
+      b1 = -(1 + cosW0);
+      b2 = (1 + cosW0) / 2;
+      a0 = 1 + alpha;
+      a1 = -2 * cosW0;
+      a2 = 1 - alpha;
+      break;
+    case 'bandpass':
+      b0 = alpha;
+      b1 = 0;
+      b2 = -alpha;
+      a0 = 1 + alpha;
+      a1 = -2 * cosW0;
+      a2 = 1 - alpha;
+      break;
+    case 'notch':
+      b0 = 1;
+      b1 = -2 * cosW0;
+      b2 = 1;
+      a0 = 1 + alpha;
+      a1 = -2 * cosW0;
+      a2 = 1 - alpha;
+      break;
+    case 'peaking':
+      b0 = 1 + alpha * A;
+      b1 = -2 * cosW0;
+      b2 = 1 - alpha * A;
+      a0 = 1 + alpha / A;
+      a1 = -2 * cosW0;
+      a2 = 1 - alpha / A;
+      break;
+    case 'lowshelf': {
+      const shelfAlpha = (sinW0 / 2) * Math.SQRT2;
+      const aPlus1 = A + 1;
+      const aMinus1 = A - 1;
+      const twoSqrt = 2 * Math.sqrt(A) * shelfAlpha;
+      b0 = A * (aPlus1 - aMinus1 * cosW0 + twoSqrt);
+      b1 = 2 * A * (aMinus1 - aPlus1 * cosW0);
+      b2 = A * (aPlus1 - aMinus1 * cosW0 - twoSqrt);
+      a0 = aPlus1 + aMinus1 * cosW0 + twoSqrt;
+      a1 = -2 * (aMinus1 + aPlus1 * cosW0);
+      a2 = aPlus1 + aMinus1 * cosW0 - twoSqrt;
+      break;
+    }
+    case 'highshelf': {
+      const shelfAlpha = (sinW0 / 2) * Math.SQRT2;
+      const aPlus1 = A + 1;
+      const aMinus1 = A - 1;
+      const twoSqrt = 2 * Math.sqrt(A) * shelfAlpha;
+      b0 = A * (aPlus1 + aMinus1 * cosW0 + twoSqrt);
+      b1 = -2 * A * (aMinus1 + aPlus1 * cosW0);
+      b2 = A * (aPlus1 + aMinus1 * cosW0 - twoSqrt);
+      a0 = aPlus1 - aMinus1 * cosW0 + twoSqrt;
+      a1 = 2 * (aMinus1 - aPlus1 * cosW0);
+      a2 = aPlus1 - aMinus1 * cosW0 - twoSqrt;
+      break;
+    }
+  }
+
+  const nb0 = b0 / a0, nb1 = b1 / a0, nb2 = b2 / a0;
+  const na1 = a1 / a0, na2 = a2 / a0;
+
+  // Rango visual: +18 dB arriba (y = 6) .. -24 dB abajo (y = height - 4)
+  const maxDb = 18;
+  const minDb = -24;
+  const dbToY = (db: number) => {
+    const clamped = Math.max(minDb, Math.min(maxDb, db));
+    const t = (maxDb - clamped) / (maxDb - minDb);
+    return 6 + t * (height - 10);
+  };
+  const zeroDbY = dbToY(0);
+
+  const evalDb = (freqHz: number): number => {
+    const w = (2 * Math.PI * freqHz) / sr;
+    const cos1 = Math.cos(w);
+    const sin1 = Math.sin(w);
+    const cos2 = Math.cos(2 * w);
+    const sin2 = Math.sin(2 * w);
+
+    const numRe = nb0 + nb1 * cos1 + nb2 * cos2;
+    const numIm = -(nb1 * sin1 + nb2 * sin2);
+    const denRe = 1 + na1 * cos1 + na2 * cos2;
+    const denIm = -(na1 * sin1 + na2 * sin2);
+
+    const magSq = (numRe * numRe + numIm * numIm) / Math.max(1e-12, denRe * denRe + denIm * denIm);
+    const db = 10 * Math.log10(Math.max(1e-8, magSq));
+    return is24 ? db * 2 : db;
+  };
+
+  const steps = 68;
+  const pts: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const freq = 20 * Math.pow(1000, u);
+    const x = u * width;
+    const y = dbToY(evalDb(freq));
+    pts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`);
+  }
+
+  const path = pts.join(' ');
+  const fillPath = `${path} L ${width} ${height} L 0 ${height} Z`;
+
+  const cutoffNorm = Math.max(0, Math.min(1, Math.log(f0 / 20) / Math.log(1000)));
+  const nodeX = cutoffNorm * width;
+  const nodeY = isShelfOrPeakFilter(filter.type)
+    ? dbToY(gainDb)
+    : dbToY(evalDb(f0));
+
+  return { path, fillPath, nodeX, nodeY, zeroDbY };
+}
 
 interface EqCurveResult {
   y1: number;
@@ -108,10 +276,10 @@ export const SynthConfigModal: React.FC = () => {
 };
 
 interface AnalogSynthEditorProps {
-  onOpenBrowser?: () => void;
+  embedded?: boolean;
 }
 
-export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrowser }) => {
+export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ embedded = false }) => {
   const setSynthModalOpen = useSongStore((state) => state.setSynthModalOpen);
   const editingChannelId = useSongStore((state) => state.editingChannelId);
   const setChannelSynthSettings = useSongStore((state) => state.setChannelSynthSettings);
@@ -120,7 +288,6 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
 
   const targetChannelId = editingChannelId || 'chords';
   const targetChannel = useSongStore((state) => state.channels[targetChannelId] || state.channels['chords']);
-  const channelName = (targetChannel?.name || targetChannelId || 'SYNTH').toUpperCase();
 
   const scopeCanvasRef = useRef<HTMLCanvasElement>(null);
   const filterSvgRef = useRef<SVGSVGElement>(null);
@@ -363,6 +530,7 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
           type: partial.type || base.type,
           frequency: partial.frequency !== undefined ? partial.frequency : base.frequency,
           Q: partial.Q !== undefined ? partial.Q : base.Q,
+          gain: partial.gain !== undefined ? partial.gain : (base.gain ?? 0),
           rolloff: partial.rolloff !== undefined ? partial.rolloff : base.rolloff,
           drive: partial.drive !== undefined ? partial.drive : base.drive,
           driveType: partial.driveType !== undefined ? partial.driveType : (base.driveType || 'tube'),
@@ -813,7 +981,7 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
     reader.readAsText(file);
   };
 
-  // Interacción gráfica con la curva del filtro VCF con captura global del ratón
+  // Interacción gráfica con la curva del filtro VCF (X = Freq, Y = Q o Gain dB en Shelf/Peak)
   const handleFilterSvgInteraction = useCallback((clientX: number, clientY: number) => {
     const svg = filterSvgRef.current;
     if (!svg || !synthSettings.filter.enabled) return;
@@ -824,15 +992,22 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
 
     const normX = x / rect.width;
     const freq = Math.round(20 * Math.pow(1000, normX));
-
     const normY = 1 - y / rect.height;
-    const qVal = parseFloat((0.5 + normY * 15.5).toFixed(1));
 
-    updateFilter({
-      frequency: Math.max(20, Math.min(20000, freq)),
-      Q: Math.max(0.5, Math.min(16, qVal))
-    });
-  }, [synthSettings.filter.enabled, updateFilter]);
+    if (isShelfOrPeakFilter(synthSettings.filter.type)) {
+      const gainDb = parseFloat((-15 + normY * 30).toFixed(1));
+      updateFilter({
+        frequency: Math.max(20, Math.min(20000, freq)),
+        gain: Math.max(-15, Math.min(15, gainDb))
+      });
+    } else {
+      const qVal = parseFloat((0.5 + normY * 15.5).toFixed(1));
+      updateFilter({
+        frequency: Math.max(20, Math.min(20000, freq)),
+        Q: Math.max(0.5, Math.min(16, qVal))
+      });
+    }
+  }, [synthSettings.filter.enabled, synthSettings.filter.type, updateFilter]);
 
   const handleFilterMouseDown = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
     if (!synthSettings.filter.enabled) return;
@@ -888,13 +1063,14 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
     [synthSettings.eq?.enabled, updateEQ]
   );
 
-  // Coordenadas para la curva del filtro SVG
+  // Respuesta real en frecuencia para la curva del filtro SVG
   const svgWidth = 320;
-  const svgHeight = 64;
-  const cutoffNorm = Math.max(0, Math.min(1, Math.log(synthSettings.filter.frequency / 20) / Math.log(1000)));
-  const nodeX = cutoffNorm * svgWidth;
-  const qNorm = Math.max(0, Math.min(1, (synthSettings.filter.Q - 0.5) / 15.5));
-  const nodeY = (1 - qNorm) * (svgHeight * 0.7) + svgHeight * 0.15;
+  const svgHeight = 76;
+  const filterCurve = useMemo(
+    () => buildFilterResponseCurve(synthSettings.filter, svgWidth, svgHeight),
+    [synthSettings.filter]
+  );
+  const filterIsShelfOrPeak = isShelfOrPeakFilter(synthSettings.filter.type);
 
   // Renderizador de Curva ADSR
   const currentEnv = activeEnvTab === 'amp' ? synthSettings.envelope : (synthSettings.filterEnv || synthSettings.envelope);
@@ -984,189 +1160,176 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
     return idx >= 0 ? idx : 1; // default to 1/8
   }, [synthSettings.fx?.delay?.time]);
 
-  return (
-    <div className="synth-modal-overlay" onClick={() => setSynthModalOpen(false)}>
-      <div className="synth-modal-container" onClick={(e) => e.stopPropagation()}>
-        {/* Input oculto para importación de presets */}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json,application/json"
-          style={{ display: 'none' }}
-          onChange={handleFileImported}
-        />
+  const editorContent = (
+    <div className={embedded ? 'vst-open-canvas synth-vst-canvas' : 'synth-modal-container'} onClick={(e) => e.stopPropagation()}>
+      {/* Input oculto para importación de presets */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        style={{ display: 'none' }}
+        onChange={handleFileImported}
+      />
 
-        {/* Modal de Guardar Preset */}
-        {isSaveModalOpen && (
-          <div className="synth-save-modal-overlay" onClick={() => setIsSaveModalOpen(false)}>
-            <div className="synth-save-modal" onClick={(e) => e.stopPropagation()}>
-              <div className="save-modal-title">
-                <Save size={14} />
-                <span>GUARDAR PRESET</span>
-              </div>
-              <input
-                type="text"
-                className="save-preset-input"
-                placeholder="Nombre del preset..."
-                value={savePresetName}
-                onChange={(e) => setSavePresetName(e.target.value)}
-                autoFocus
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleConfirmSavePreset();
-                  if (e.key === 'Escape') setIsSaveModalOpen(false);
-                }}
-              />
-              <div className="save-modal-actions">
-                <button className="save-btn-cancel" onClick={() => setIsSaveModalOpen(false)}>
-                  CANCELAR
-                </button>
-                <button className="save-btn-confirm" onClick={handleConfirmSavePreset}>
-                  GUARDAR
-                </button>
-              </div>
+      {/* Modal de Guardar Preset */}
+      {isSaveModalOpen && (
+        <div className="synth-save-modal-overlay" onClick={() => setIsSaveModalOpen(false)}>
+          <div className="synth-save-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="save-modal-title">
+              <Save size={14} />
+              <span>GUARDAR PRESET</span>
+            </div>
+            <input
+              type="text"
+              className="save-preset-input"
+              placeholder="Nombre del preset..."
+              value={savePresetName}
+              onChange={(e) => setSavePresetName(e.target.value)}
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleConfirmSavePreset();
+                if (e.key === 'Escape') setIsSaveModalOpen(false);
+              }}
+            />
+            <div className="save-modal-actions">
+              <button className="save-btn-cancel" onClick={() => setIsSaveModalOpen(false)}>
+                CANCELAR
+              </button>
+              <button className="save-btn-confirm" onClick={handleConfirmSavePreset}>
+                GUARDAR
+              </button>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* ================= HEADER ANALÓGICO ================= */}
-        <div className="synth-modal-header">
-          <div className="synth-header-left">
+      {/* ================= SUB-BARRA DE PRESETS Y ACCIONES ================= */}
+      <div className={embedded ? 'vst-subbar synth-vst-subbar' : 'synth-modal-header'}>
+        <div className="synth-header-left">
+          {!embedded && (
             <div className="synth-brand-tag">
               <Activity className="header-icon pulse-icon" size={15} />
-              <span>PHOSPHOR-1 // {channelName}</span>
+              <span>PHOSPHOR-1</span>
             </div>
+          )}
 
-            {onOpenBrowser && (
-              <button
-                type="button"
-                className="synth-switch-instrument-btn"
-                onClick={onOpenBrowser}
-                title="Cambiar instrumento de esta pista"
-              >
-                <LayoutGrid size={11} />
-                <span>INSTRUMENTOS</span>
-              </button>
-            )}
-
-            {/* SELECTOR DE PRESETS CON CUSTOMSELECT */}
-            <div className="synth-preset-picker-wrap">
-              <CustomSelect
-                value={currentPresetId}
-                groups={presetGroups}
-                onChange={(val) => {
-                  if (val !== 'CUSTOM') {
-                    handleApplyPreset(val);
-                  }
-                }}
-                className="synth-preset-custom-select"
-                style={{ minWidth: '148px', maxWidth: '170px' }}
-              />
-            </div>
-
-            {/* BARRA COMPACTA DE UTILIDADES DE PRESET: GUARDAR, EXPORTAR, IMPORTAR, COPIAR, PEGAR */}
-            <div className="synth-utility-bar">
-              <button
-                className="synth-action-btn synth-icon-btn"
-                onClick={handleOpenSaveModal}
-                title="Guardar Preset Actual"
-                aria-label="Guardar Preset Actual"
-              >
-                <Save size={12} />
-              </button>
-              <button
-                className="synth-action-btn synth-icon-btn"
-                onClick={handleExportPreset}
-                title="Exportar Preset a Archivo JSON"
-                aria-label="Exportar Preset"
-              >
-                <Download size={12} />
-              </button>
-              <button
-                className="synth-action-btn synth-icon-btn"
-                onClick={handleImportPresetClick}
-                title="Importar Preset desde Archivo JSON"
-                aria-label="Importar Preset"
-              >
-                <Upload size={12} />
-              </button>
-              <button
-                className={`synth-action-btn synth-icon-btn ${copiedNotice ? 'synth-copied-btn' : ''}`}
-                onClick={handleCopySettings}
-                title="Copiar configuración del sintetizador al portapapeles"
-                aria-label="Copiar Parche"
-              >
-                {copiedNotice ? <Check size={12} style={{ color: '#00e5ff' }} /> : <Copy size={12} />}
-              </button>
-              <button
-                className="synth-action-btn synth-icon-btn"
-                onClick={handlePasteSettings}
-                disabled={!synthClipboard}
-                title={synthClipboard ? `Pegar parche: ${synthClipboard.presetName || 'Preset'}` : 'Portapapeles de sintetizador vacío'}
-                aria-label="Pegar Parche"
-                style={{ opacity: synthClipboard ? 1 : 0.45 }}
-              >
-                <ClipboardPaste size={12} />
-              </button>
-            </div>
+          {/* SELECTOR DE PRESETS CON CUSTOMSELECT */}
+          <div className="synth-preset-picker-wrap">
+            <CustomSelect
+              value={currentPresetId}
+              groups={presetGroups}
+              onChange={(val) => {
+                if (val !== 'CUSTOM') {
+                  handleApplyPreset(val);
+                }
+              }}
+              className="synth-preset-custom-select"
+              style={{ minWidth: '148px', maxWidth: '176px' }}
+            />
           </div>
 
-          <div className="synth-header-right">
-            {/* COMPARADOR A/B + COPIA ENTRE RANURAS */}
-            <div className="synth-ab-group">
-              <button
-                className={`synth-action-btn synth-ab-toggle ${abSlot === 'B' ? 'slot-b' : 'slot-a'}`}
-                onClick={handleToggleAB}
-                title={`Alternar comparación A/B (activo: ${abSlot})`}
-              >
-                <span className={abSlot === 'A' ? 'ab-pill-active' : 'ab-pill-dim'}>A</span>
-                <span className="ab-divider">/</span>
-                <span className={abSlot === 'B' ? 'ab-pill-active' : 'ab-pill-dim'}>B</span>
-              </button>
-              <button
-                className="synth-action-btn synth-ab-copy"
-                onClick={handleCopyToOtherAB}
-                title={`Copiar parche actual a ranura ${abSlot === 'A' ? 'B' : 'A'}`}
-              >
-                <ArrowLeftRight size={10} />
-                <span>{abSlot === 'A' ? 'A→B' : 'B→A'}</span>
-              </button>
-            </div>
+          {/* UTILIDADES DE PRESET */}
+          <div className="synth-utility-bar">
+            <button
+              className="synth-action-btn synth-icon-btn"
+              onClick={handleOpenSaveModal}
+              title="Guardar Preset Actual"
+              aria-label="Guardar Preset Actual"
+            >
+              <Save size={12} />
+            </button>
+            <button
+              className="synth-action-btn synth-icon-btn"
+              onClick={handleExportPreset}
+              title="Exportar Preset JSON"
+              aria-label="Exportar Preset"
+            >
+              <Download size={12} />
+            </button>
+            <button
+              className="synth-action-btn synth-icon-btn"
+              onClick={handleImportPresetClick}
+              title="Importar Preset JSON"
+              aria-label="Importar Preset"
+            >
+              <Upload size={12} />
+            </button>
+            <button
+              className={`synth-action-btn synth-icon-btn ${copiedNotice ? 'synth-copied-btn' : ''}`}
+              onClick={handleCopySettings}
+              title="Copiar parche"
+              aria-label="Copiar Parche"
+            >
+              {copiedNotice ? <Check size={12} style={{ color: '#a78bfa' }} /> : <Copy size={12} />}
+            </button>
+            <button
+              className="synth-action-btn synth-icon-btn"
+              onClick={handlePasteSettings}
+              disabled={!synthClipboard}
+              title={synthClipboard ? `Pegar parche: ${synthClipboard.presetName || 'Preset'}` : 'Portapapeles vacío'}
+              aria-label="Pegar Parche"
+              style={{ opacity: synthClipboard ? 1 : 0.4 }}
+            >
+              <ClipboardPaste size={12} />
+            </button>
+          </div>
+        </div>
 
-            {/* MUTADOR MUSICAL DE PARCHE */}
+        <div className="synth-header-right">
+          <div className="synth-ab-group">
             <button
-              className="synth-action-btn synth-mutate-btn"
-              onClick={handleMutatePatch}
-              title="Generar variación musical de timbre (guarda el actual en A/B)"
+              className={`synth-action-btn synth-ab-toggle ${abSlot === 'B' ? 'slot-b' : 'slot-a'}`}
+              onClick={handleToggleAB}
+              title={`Alternar comparación A/B (activo: ${abSlot})`}
             >
-              <Dices size={11} />
-              <span>MUTAR</span>
+              <span className={abSlot === 'A' ? 'ab-pill-active' : 'ab-pill-dim'}>A</span>
+              <span className="ab-divider">/</span>
+              <span className={abSlot === 'B' ? 'ab-pill-active' : 'ab-pill-dim'}>B</span>
             </button>
+            <button
+              className="synth-action-btn synth-ab-copy"
+              onClick={handleCopyToOtherAB}
+              title={`Copiar parche actual a ranura ${abSlot === 'A' ? 'B' : 'A'}`}
+            >
+              <ArrowLeftRight size={10} />
+              <span>{abSlot === 'A' ? 'A→B' : 'B→A'}</span>
+            </button>
+          </div>
 
-            {/* AUDICIÓN DE NOTA Y ACORDE EN TONALIDAD */}
-            <button
-              className="synth-action-btn synth-test-btn"
-              onClick={handleTestTone}
-              title={`Probar nota tónica (${currentKey}4) en tiempo real`}
-            >
-              <Play size={11} />
-              <span>PROBAR</span>
-            </button>
-            <button
-              className="synth-action-btn synth-chord-btn"
-              onClick={handleTestChord}
-              title={`Audicionar acorde tónico en ${currentKey} ${currentScale}`}
-            >
-              <Music size={11} />
-              <span>ACORDE</span>
-            </button>
-            <button
-              className="synth-action-btn"
-              onClick={() => handleApplyPreset('init')}
-              title="Reiniciar a Init Patch"
-            >
-              <RotateCcw size={11} />
-              <span>INIT</span>
-            </button>
+          <button
+            className="synth-action-btn synth-mutate-btn"
+            onClick={handleMutatePatch}
+            title="Generar variación musical de timbre"
+          >
+            <Dices size={11} />
+            <span>MUTAR</span>
+          </button>
+
+          <button
+            className="synth-action-btn synth-test-btn"
+            onClick={handleTestTone}
+            title={`Probar nota (${currentKey}4)`}
+          >
+            <Play size={11} />
+            <span>PROBAR</span>
+          </button>
+          <button
+            className="synth-action-btn synth-chord-btn"
+            onClick={handleTestChord}
+            title={`Audicionar acorde en ${currentKey} ${currentScale}`}
+          >
+            <Music size={11} />
+            <span>ACORDE</span>
+          </button>
+          <button
+            className="synth-action-btn"
+            onClick={() => handleApplyPreset('init')}
+            title="Reiniciar a Init Patch"
+          >
+            <RotateCcw size={11} />
+            <span>INIT</span>
+          </button>
+          {!embedded && (
             <button
               className="synth-close-btn"
               onClick={() => setSynthModalOpen(false)}
@@ -1174,8 +1337,9 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
             >
               <X size={16} />
             </button>
-          </div>
+          )}
         </div>
+      </div>
 
         {/* ================= RACK DE MÓDULOS ANALÓGICOS ================= */}
         <div className="synth-modal-rack">
@@ -1513,69 +1677,100 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
               </label>
             </div>
             <div className={`module-content ${synthSettings.filter.enabled ? '' : 'module-bypassed'}`}>
-              {/* Gráfico Interactivo de Respuesta en Frecuencia */}
+              {/* Gráfico Interactivo de Respuesta en Frecuencia Real */}
               <div className="filter-graph-wrapper">
                 <div className="graph-header">
                   <span className="graph-hud-tag">FREQ RESPONSE</span>
                   <span className="graph-hud-val">
                     {synthSettings.filter.frequency >= 1000
                       ? `${(synthSettings.filter.frequency / 1000).toFixed(1)}k`
-                      : synthSettings.filter.frequency}Hz · Q {synthSettings.filter.Q.toFixed(1)}
+                      : synthSettings.filter.frequency}Hz ·{' '}
+                    {filterIsShelfOrPeak
+                      ? `${(synthSettings.filter.gain ?? 0) >= 0 ? '+' : ''}${(synthSettings.filter.gain ?? 0).toFixed(1)} dB`
+                      : `Q ${synthSettings.filter.Q.toFixed(1)}`}
                   </span>
                 </div>
                 <svg
                   ref={filterSvgRef}
-                  width={svgWidth}
-                  height={svgHeight}
+                  viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                  preserveAspectRatio="none"
                   className={`filter-svg-canvas ${isDraggingFilterNode ? 'dragging' : ''}`}
                   onMouseDown={handleFilterMouseDown}
                 >
-                  {/* Curva de filtro estilizada */}
+                  <defs>
+                    <linearGradient id="synthFilterFill" x1="0" y1="0" x2="0" y2={svgHeight} gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stopColor="#a78bfa" stopOpacity="0.3" />
+                      <stop offset="100%" stopColor="#a78bfa" stopOpacity="0.01" />
+                    </linearGradient>
+                  </defs>
+                  {/* Línea de referencia 0 dB */}
+                  <line
+                    x1="0"
+                    y1={filterCurve.zeroDbY}
+                    x2={svgWidth}
+                    y2={filterCurve.zeroDbY}
+                    stroke="rgba(255, 255, 255, 0.08)"
+                    strokeDasharray="3 4"
+                    strokeWidth="1"
+                  />
+                  {/* Relleno suave bajo la curva */}
+                  <path d={filterCurve.fillPath} fill="url(#synthFilterFill)" />
+                  {/* Curva real de magnitud biquad */}
                   <path
-                    d={`M 0 ${svgHeight * 0.5} Q ${nodeX * 0.85} ${svgHeight * 0.5}, ${nodeX} ${nodeY} T ${svgWidth} ${svgHeight * 0.95}`}
+                    d={filterCurve.path}
                     fill="none"
-                    stroke="#a855f7"
-                    strokeWidth="2.5"
-                    style={{ filter: 'drop-shadow(0 0 6px #a855f7)' }}
+                    stroke="#a78bfa"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    style={{ filter: 'drop-shadow(0 0 6px rgba(167, 139, 250, 0.65))' }}
                   />
                   {/* Nodo Interactivo */}
                   <circle
-                    cx={nodeX}
-                    cy={nodeY}
-                    r={isDraggingFilterNode ? 8 : 6.5}
-                    fill="#ff00aa"
-                    stroke="#fff"
+                    cx={filterCurve.nodeX}
+                    cy={filterCurve.nodeY}
+                    r={isDraggingFilterNode ? 6.5 : 5}
+                    fill="#ffd875"
+                    stroke="#141020"
                     strokeWidth="2"
-                    style={{ filter: isDraggingFilterNode ? 'drop-shadow(0 0 12px #ff00aa)' : 'drop-shadow(0 0 8px #ff00aa)' }}
+                    style={{ filter: 'drop-shadow(0 0 8px rgba(255, 216, 117, 0.75))' }}
                   />
                 </svg>
               </div>
 
-              {/* Selector de Tipo y Rolloff */}
-              <div className="filter-type-grid">
-                {[
-                  { id: 'lowpass', label: 'LP 12', rolloff: -12 },
-                  { id: 'lowpass-24', label: 'LP 24', type: 'lowpass', rolloff: -24 },
-                  { id: 'highpass', label: 'HP', rolloff: -12 },
-                  { id: 'bandpass', label: 'BP', rolloff: -12 },
-                  { id: 'notch', label: 'NOTCH', rolloff: -12 }
-                ].map((item) => {
+              {/* Selector de Tipo de Filtro (LP 12/24, HP 12/24, BP, Notch, Low/High Shelf, Peak) */}
+              <div className="filter-type-grid filter-type-grid-extended">
+                {FILTER_TYPE_OPTIONS.map((item) => {
                   const isActive =
-                    item.id === 'lowpass-24'
-                      ? synthSettings.filter.type === 'lowpass' && synthSettings.filter.rolloff === -24
-                      : synthSettings.filter.type === (item.type || item.id) &&
-                        (synthSettings.filter.rolloff !== -24 || item.id === 'lowpass-24');
+                    item.type === 'lowpass' || item.type === 'highpass' || item.type === 'bandpass'
+                      ? synthSettings.filter.type === item.type &&
+                        (synthSettings.filter.rolloff ?? -12) === item.rolloff
+                      : synthSettings.filter.type === item.type;
                   return (
                     <button
                       key={item.id}
+                      type="button"
                       className={`filter-type-pill ${isActive ? 'active' : ''}`}
                       disabled={!synthSettings.filter.enabled}
-                      onClick={() =>
+                      title={item.title}
+                      onClick={() => {
+                        const enteringGainFilter =
+                          isShelfOrPeakFilter(item.type) &&
+                          !isShelfOrPeakFilter(synthSettings.filter.type) &&
+                          Math.abs(synthSettings.filter.gain ?? 0) < 0.5;
+                        const suggestedFreq =
+                          enteringGainFilter && item.type === 'lowshelf'
+                            ? 180
+                            : enteringGainFilter && item.type === 'highshelf'
+                            ? 4800
+                            : undefined;
                         updateFilter({
-                          type: (item.type || item.id) as any,
-                          rolloff: item.rolloff as any
-                        })
-                      }
+                          type: item.type,
+                          rolloff: item.rolloff,
+                          ...(enteringGainFilter ? { gain: 6 } : {}),
+                          ...(suggestedFreq !== undefined ? { frequency: suggestedFreq } : {})
+                        });
+                      }}
                     >
                       {item.label}
                     </button>
@@ -1583,10 +1778,10 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
                 })}
               </div>
 
-              {/* Perillas del Filtro: Cutoff, Reso, Env Mod, Key Track */}
+              {/* Perillas del Filtro: Cutoff, Gain (si Shelf/Peak) o Reso, Env Mod, Key Track */}
               <div className="filter-knobs-row">
                 <RotaryKnob
-                  label="CUTOFF"
+                  label="FREQ"
                   unit="Hz"
                   logScale
                   disabled={!synthSettings.filter.enabled}
@@ -1596,45 +1791,77 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
                   step={10}
                   defaultValue={6500}
                   size={38}
-                  accentColor="#a855f7"
+                  accentColor="#a78bfa"
                   onChange={(v) => updateFilter({ frequency: v })}
                 />
-                <RotaryKnob
-                  label="RESO"
-                  disabled={!synthSettings.filter.enabled}
-                  value={synthSettings.filter.Q}
-                  min={0.1}
-                  max={20}
-                  step={0.1}
-                  defaultValue={1.5}
-                  size={38}
-                  accentColor="#a855f7"
-                  onChange={(v) => updateFilter({ Q: v })}
-                />
-                <RotaryKnob
-                  label="ENV MOD"
-                  unit="%"
-                  disabled={!synthSettings.filter.enabled}
-                  value={Math.round((synthSettings.filter.envAmount ?? 0.3) * 100)}
-                  min={-100}
-                  max={100}
-                  step={1}
-                  defaultValue={0}
-                  size={32}
-                  accentColor="#ec4899"
-                  onChange={(v) => updateFilter({ envAmount: v / 100 })}
-                />
+                {filterIsShelfOrPeak ? (
+                  <RotaryKnob
+                    label="GAIN"
+                    unit="dB"
+                    disabled={!synthSettings.filter.enabled}
+                    value={synthSettings.filter.gain ?? 0}
+                    min={-15}
+                    max={15}
+                    step={0.5}
+                    defaultValue={0}
+                    size={38}
+                    accentColor="#ffd875"
+                    displayValue={`${(synthSettings.filter.gain ?? 0) >= 0 ? '+' : ''}${(synthSettings.filter.gain ?? 0).toFixed(1)}`}
+                    onChange={(v) => updateFilter({ gain: v })}
+                  />
+                ) : (
+                  <RotaryKnob
+                    label="RESO"
+                    disabled={!synthSettings.filter.enabled}
+                    value={synthSettings.filter.Q}
+                    min={0.1}
+                    max={20}
+                    step={0.1}
+                    defaultValue={1.5}
+                    size={38}
+                    accentColor="#a78bfa"
+                    onChange={(v) => updateFilter({ Q: v })}
+                  />
+                )}
+                {synthSettings.filter.type === 'peaking' ? (
+                  <RotaryKnob
+                    label="WIDTH Q"
+                    disabled={!synthSettings.filter.enabled}
+                    value={synthSettings.filter.Q}
+                    min={0.3}
+                    max={12}
+                    step={0.1}
+                    defaultValue={1.8}
+                    size={32}
+                    accentColor="#38bdf8"
+                    onChange={(v) => updateFilter({ Q: v })}
+                  />
+                ) : (
+                  <RotaryKnob
+                    label="ENV MOD"
+                    unit="%"
+                    disabled={!synthSettings.filter.enabled || filterIsShelfOrPeak}
+                    value={Math.round((synthSettings.filter.envAmount ?? 0.3) * 100)}
+                    min={-100}
+                    max={100}
+                    step={1}
+                    defaultValue={0}
+                    size={32}
+                    accentColor="#ec4899"
+                    onChange={(v) => updateFilter({ envAmount: v / 100 })}
+                  />
+                )}
                 <RotaryKnob
                   label="KEY TRK"
                   unit="%"
-                  disabled={!synthSettings.filter.enabled}
+                  disabled={!synthSettings.filter.enabled || filterIsShelfOrPeak}
                   value={Math.round((synthSettings.filter.keyTracking ?? 0.5) * 100)}
                   min={0}
                   max={100}
                   step={1}
                   defaultValue={50}
                   size={32}
-                  accentColor="#eab308"
+                  accentColor="#ffd875"
                   onChange={(v) => updateFilter({ keyTracking: v / 100 })}
                 />
               </div>
@@ -1812,7 +2039,7 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
               <div className="synth-monitor-bay">
                 <div className="bay-header">
                   <span className="bay-title">
-                    <Radio size={11} color="#00e5ff" /> MONITOR // {targetChannel.id.toUpperCase()}
+                    <Radio size={11} color="#a78bfa" /> SCOPE
                   </span>
                   <div className="scope-mode-tabs">
                     <button
@@ -2387,19 +2614,27 @@ export const AnalogSynthEditor: React.FC<AnalogSynthEditorProps> = ({ onOpenBrow
           </div>
         </div>
 
-        {/* ================= FOOTER ================= */}
-        <div className="synth-modal-footer">
-          <div className="footer-status-pill">
-            <span>WASM DSP</span>
+        {!embedded && (
+          <div className="synth-modal-footer">
+            <div className="footer-status-pill">
+              <span>WASM DSP</span>
+            </div>
+            <div className="footer-status-pill">
+              <span>STEREO FX</span>
+            </div>
+            <div className="footer-status-pill">
+              <span>32 VOICES</span>
+            </div>
           </div>
-          <div className="footer-status-pill">
-            <span>STEREO FX</span>
-          </div>
-          <div className="footer-status-pill">
-            <span>32 VOICES</span>
-          </div>
-        </div>
-      </div>
+        )}
+    </div>
+  );
+
+  if (embedded) return editorContent;
+
+  return (
+    <div className="synth-modal-overlay" onClick={() => setSynthModalOpen(false)}>
+      {editorContent}
     </div>
   );
 };
