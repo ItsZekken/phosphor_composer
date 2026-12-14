@@ -7462,7 +7462,7 @@ input[type="range"]::-webkit-slider-thumb:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 1rem;
+  padding: 0 0.65rem;
   border-right: 2px solid #14111a;
   background: linear-gradient(90deg, #1e1a26 0%, #252030 100%);
   border-top-left-radius: 5px;
@@ -11708,4 +11708,805 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .pattern-chain-track-wrapper {
   overscroll-behavior: contain;
   overflow-anchor: none;
+}
+
+/* ============================================================================
+   FASE 1 — ASISTENCIA MACRO VISUAL CRT (HUECOS MAGNÉTICOS, PALETA & PULSE)
+   ============================================================================ */
+
+/* --- 1. Huecos Magnéticos en Chord Timeline --- */
+.timeline-gap-slot {
+  position: absolute;
+  top: 24px;
+  height: 52px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px dashed rgba(132, 112, 204, 0.28);
+  background: linear-gradient(
+    90deg,
+    rgba(132, 112, 204, 0.02) 0%,
+    rgba(132, 112, 204, 0.08) 50%,
+    rgba(132, 112, 204, 0.02) 100%
+  );
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.timeline-gap-slot.tail {
+  border-color: rgba(132, 112, 204, 0.22);
+  background: linear-gradient(90deg, rgba(132, 112, 204, 0.07) 0%, rgba(132, 112, 204, 0.01) 100%);
+  border-right-style: dotted;
+}
+
+.timeline-gap-slot:hover,
+.timeline-gap-slot.active {
+  border-color: rgba(167, 139, 250, 0.78);
+  background: linear-gradient(
+    90deg,
+    rgba(132, 112, 204, 0.08) 0%,
+    rgba(167, 139, 250, 0.2) 50%,
+    rgba(132, 112, 204, 0.08) 100%
+  );
+  box-shadow: inset 0 0 14px rgba(167, 139, 250, 0.18), 0 0 10px rgba(132, 112, 204, 0.25);
+}
+
+.gap-osc-wire {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-50%);
+  background: repeating-linear-gradient(
+    to right,
+    rgba(167, 139, 250, 0.42) 0px,
+    rgba(167, 139, 250, 0.42) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+  pointer-events: none;
+}
+
+.gap-pulsar-node {
+  position: relative;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(167, 139, 250, 0.52);
+  background: radial-gradient(circle, rgba(46, 38, 68, 0.96) 0%, rgba(28, 25, 36, 0.96) 100%);
+  color: #cbb8ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 0 8px rgba(132, 112, 204, 0.28);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+}
+
+.timeline-gap-slot:hover .gap-pulsar-node,
+.timeline-gap-slot.active .gap-pulsar-node {
+  transform: scale(1.1);
+  border-color: #d8c8ff;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(167, 139, 250, 0.65);
+}
+
+/* --- 2. Prisma Flotante de Puentes Bidireccionales --- */
+.bridge-prism-popover {
+  position: fixed;
+  z-index: 1200;
+  background: linear-gradient(180deg, rgba(30, 26, 42, 0.97) 0%, rgba(20, 17, 29, 0.98) 100%);
+  border: 1px solid rgba(167, 139, 250, 0.42);
+  border-radius: 9px;
+  padding: 8px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), 0 0 18px rgba(132, 112, 204, 0.22);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  animation: crt-pop-in 0.12s ease-out;
+}
+
+@keyframes crt-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.bridge-prism-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bridge-endpoints {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.bridge-end-pill {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #d8d0ec;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: all 0.12s ease;
+}
+
+.bridge-end-pill.lit {
+  background: rgba(167, 139, 250, 0.28);
+  border-color: #c4b5fd;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.55);
+}
+
+.bridge-end-wire {
+  width: 18px;
+  height: 1px;
+  background: repeating-linear-gradient(
+    to right,
+    rgba(167, 139, 250, 0.7) 0px,
+    rgba(167, 139, 250, 0.7) 3px,
+    transparent 3px,
+    transparent 6px
+  );
+}
+
+.bridge-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bridge-step-dots {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.bridge-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 18px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.bridge-step-btn .step-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.34);
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.bridge-step-btn.active {
+  background: rgba(132, 112, 204, 0.32);
+}
+
+.bridge-step-btn.active .step-dot {
+  background: #e9d5ff;
+  box-shadow: 0 0 6px #a78bfa;
+}
+
+.bridge-step-btn:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.bridge-icon-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.bridge-icon-btn:hover {
+  background: rgba(132, 112, 204, 0.26);
+  border-color: rgba(167, 139, 250, 0.6);
+  color: #ffffff;
+}
+
+.bridge-icon-btn.close:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+.bridge-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bridge-option-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease, transform 0.1s ease;
+}
+
+.bridge-option-row:hover,
+.bridge-option-row.auditioning {
+  border-color: rgba(167, 139, 250, 0.65);
+  background: rgba(132, 112, 204, 0.14);
+  box-shadow: 0 0 12px rgba(132, 112, 204, 0.22);
+}
+
+.bridge-option-row:active {
+  transform: scale(0.985);
+}
+
+.bridge-tension-svg {
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 3px rgba(167, 139, 250, 0.28));
+}
+
+.bridge-tension-svg.playing {
+  filter: drop-shadow(0 0 6px rgba(233, 213, 255, 0.65));
+}
+
+.bridge-chips-rail {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bridge-chord-chip {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px 5px 6px;
+  border-radius: 4px;
+  background: rgba(20, 17, 28, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #f3effb;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: border-color 0.1s ease, background 0.1s ease, box-shadow 0.1s ease;
+}
+
+.bridge-chord-chip.lit {
+  background: rgba(167, 139, 250, 0.34);
+  border-color: #e9d5ff;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.65);
+}
+
+.bridge-chip-bar {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  opacity: 0.9;
+}
+
+.bridge-audition-dot {
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.22);
+  display: inline-flex;
+  align-items: center;
+  transition: color 0.12s ease;
+}
+
+.bridge-audition-dot.on,
+.bridge-option-row:hover .bridge-audition-dot {
+  color: #d8c8ff;
+}
+
+/* --- 3. Órbita Rápida en Bloque Seleccionado --- */
+.block-orbit-trigger {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  background: rgba(24, 20, 36, 0.92);
+  color: #d8c8ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 6;
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.block-orbit-trigger:hover {
+  transform: scale(1.14);
+  background: rgba(132, 112, 204, 0.45);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.7);
+}
+
+.chord-orbit-popover {
+  position: fixed;
+  z-index: 1200;
+  background: linear-gradient(180deg, rgba(30, 26, 42, 0.97) 0%, rgba(19, 16, 28, 0.98) 100%);
+  border: 1px solid rgba(167, 139, 250, 0.42);
+  border-radius: 9px;
+  padding: 7px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 16px rgba(132, 112, 204, 0.22);
+  backdrop-filter: blur(10px);
+  animation: crt-pop-in 0.12s ease-out;
+}
+
+.chord-orbit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.chord-orbit-center {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #e9d5ff;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(132, 112, 204, 0.22);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+}
+
+.chord-orbit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.chord-orbit-pill {
+  position: relative;
+  padding: 6px 4px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f3effb;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.chord-orbit-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--orbit-role-color, #a78bfa);
+  background: rgba(132, 112, 204, 0.2);
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.32);
+}
+
+.orbit-affinity-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  height: 2px;
+  border-radius: 2px;
+  opacity: 0.9;
+}
+
+/* --- 4. Paleta Magnética & Dial de Temperatura --- */
+.chord-card-matrix.magnetic-focal {
+  transform: translateY(-1px);
+}
+
+.chord-magnetic-pip {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  box-shadow: 0 0 6px currentColor;
+  pointer-events: none;
+}
+
+.chord-magnetic-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  transition: width 0.22s ease, background-color 0.22s ease;
+}
+
+.palette-gap-focus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #e9d5ff;
+  background: rgba(132, 112, 204, 0.22);
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  box-shadow: 0 0 8px rgba(132, 112, 204, 0.35);
+}
+
+.gap-focus-dots {
+  width: 10px;
+  height: 1px;
+  background: repeating-linear-gradient(
+    to right,
+    #d8c8ff 0px,
+    #d8c8ff 2px,
+    transparent 2px,
+    transparent 4px
+  );
+}
+
+.harmonic-temp-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.harmonic-temp-icon {
+  flex-shrink: 0;
+  transition: color 0.18s ease, filter 0.18s ease;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+.harmonic-temp-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 72px;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5296c4 0%, #5fab82 32%, #c29f46 66%, #d46ea8 100%);
+  outline: none;
+  cursor: pointer;
+}
+
+.harmonic-temp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f6f2fc;
+  border: 2px solid #1c1924;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.harmonic-temp-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+.harmonic-temp-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f6f2fc;
+  border: 2px solid #1c1924;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+}
+
+/* --- 5. Pulse Engine en DRUM SEQUENCER (Toolbar + Pad XY + Candados) --- */
+.pulse-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(45, 212, 191, 0.28);
+}
+
+.pulse-roll-btn {
+  color: #5ef2d6 !important;
+  border-color: rgba(45, 212, 191, 0.32) !important;
+  background: rgba(45, 212, 191, 0.1) !important;
+}
+
+.pulse-roll-btn:hover {
+  background: rgba(45, 212, 191, 0.24) !important;
+  border-color: #2dd4bf !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 10px rgba(45, 212, 191, 0.38);
+}
+
+.pulse-rack-btn.active {
+  color: #5ef2d6 !important;
+  border-color: #2dd4bf !important;
+  background: rgba(45, 212, 191, 0.22) !important;
+  box-shadow: inset 0 0 8px rgba(45, 212, 191, 0.28);
+}
+
+.drum-pulse-popover {
+  position: fixed;
+  z-index: 1200;
+  background: linear-gradient(180deg, rgba(26, 23, 36, 0.98) 0%, rgba(17, 14, 25, 0.99) 100%);
+  border: 1px solid rgba(45, 212, 191, 0.42);
+  border-radius: 10px;
+  padding: 9px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 20px rgba(45, 212, 191, 0.16);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: crt-pop-in 0.12s ease-out;
+}
+
+.pulse-popover-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pulse-brand-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.pulse-brand-tag {
+  flex: 1;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #e4dff4;
+}
+
+.pulse-genre-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.pulse-genre-chip {
+  position: relative;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s ease;
+}
+
+.pulse-genre-chip:hover {
+  border-color: var(--chip-color, #2dd4bf);
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pulse-genre-chip.active {
+  border-color: var(--chip-color, #2dd4bf);
+  background: color-mix(in srgb, var(--chip-color, #2dd4bf) 26%, rgba(18, 15, 26, 0.92));
+  color: #ffffff;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--chip-color, #2dd4bf) 45%, transparent);
+}
+
+.pulse-bpm-pip {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #5ef2d6;
+  box-shadow: 0 0 5px #2dd4bf;
+}
+
+.pulse-xy-pad {
+  position: relative;
+  width: 100%;
+  height: 132px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--pulse-accent, #2dd4bf) 12%, transparent) 0%, transparent 72%),
+    linear-gradient(180deg, #100e17 0%, #151220 100%);
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.72);
+}
+
+.pulse-xy-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.xy-glyph {
+  position: absolute;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+  letter-spacing: 0.06em;
+}
+
+.xy-glyph.top-left {
+  top: 5px;
+  left: 7px;
+}
+
+.xy-glyph.bottom-left {
+  bottom: 5px;
+  left: 8px;
+  font-size: 0.9rem;
+  line-height: 0.7;
+}
+
+.xy-glyph.bottom-center {
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.pulse-xy-puck {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #ffffff 0%, var(--pulse-accent, #2dd4bf) 58%, transparent 100%);
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 0 12px var(--pulse-accent, #2dd4bf),
+    0 0 24px color-mix(in srgb, var(--pulse-accent, #2dd4bf) 65%, transparent);
+  pointer-events: none;
+}
+
+.pulse-actions-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.25fr;
+  gap: 5px;
+}
+
+.pulse-action-btn {
+  height: 28px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.pulse-action-btn:hover:not(:disabled) {
+  border-color: var(--pulse-accent, #2dd4bf);
+  color: #ffffff;
+  background: color-mix(in srgb, var(--pulse-accent, #2dd4bf) 20%, rgba(20, 17, 29, 0.9));
+}
+
+.pulse-action-btn.primary {
+  border-color: color-mix(in srgb, var(--pulse-accent, #2dd4bf) 55%, rgba(255, 255, 255, 0.15));
+  color: #ffffff;
+  background: color-mix(in srgb, var(--pulse-accent, #2dd4bf) 18%, rgba(20, 17, 29, 0.9));
+}
+
+.pulse-action-btn.active {
+  border-color: #c29f46;
+  color: #ffd875;
+  background: rgba(194, 159, 70, 0.22);
+  box-shadow: 0 0 10px rgba(194, 159, 70, 0.28);
+}
+
+.pulse-action-btn.arrange {
+  border-color: rgba(167, 139, 250, 0.42);
+  color: #e9d5ff;
+  background: rgba(132, 112, 204, 0.18);
+}
+
+.pulse-action-btn.arrange:hover {
+  border-color: #c4b5fd;
+  background: rgba(132, 112, 204, 0.34);
+  box-shadow: 0 0 12px rgba(167, 139, 250, 0.34);
+}
+
+.pulse-action-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* Micro-controles por canal (🔒 + 🎲) dentro de DrumChannelRow */
+.drum-pulse-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 2px;
+}
+
+.pulse-lock-btn.locked {
+  background: rgba(194, 159, 70, 0.32) !important;
+  border-color: #ffd875 !important;
+  color: #ffd875 !important;
+  box-shadow: 0 0 8px rgba(194, 159, 70, 0.4);
+}
+
+.pulse-ch-roll-btn:hover {
+  background: rgba(45, 212, 191, 0.22) !important;
+  border-color: #2dd4bf !important;
+  color: #5ef2d6 !important;
+}
+
+.drum-channel-container.channel-locked .drum-controls {
+  border-left: 2px solid #ffd875;
 }

@@ -9,6 +9,5 @@ export * from './scaleDefinitions';
 export * from './voicingEngine';
 export * from './patternResolver';
 export * from './keyAnalyzer';
-export * from './harmonyAdvisor';
 export * from './scaleFinder';
 export * from './tempoMap';

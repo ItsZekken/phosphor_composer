@@ -45,18 +45,20 @@ export interface MelodyNote {
   muted?: boolean;
 }
 
-export interface GhostNote {
-  id: string;
-  note: string;
-  midi: number;
-  startBeat: number;
-  durationBeats: number;
-}
-
 export interface ChordSuggestion {
   chord: string;
   probability: number;
   category: 'reposo' | 'tensión' | 'spicy' | 'subdominante' | 'exotic';
+  /** Nivel visual magnético (1 = sutil, 2 = fuerte, 3 = foco principal) */
+  tier?: 1 | 2 | 3;
+}
+
+export interface ActiveHarmonicGap {
+  id: string;
+  startBeat: number;
+  durationBeats: number;
+  leftChord: string | null;
+  rightChord: string | null;
 }
 
 export type ActiveView = 'chord' | 'piano-roll' | 'sequencer' | 'visualizer' | 'audio-tracks';

@@ -55,9 +55,10 @@ const ArcSegment: React.FC<ArcProps> = ({
   const labelPos = polarToCartesian(cx, cy, labelR, midAngle);
   const path = describeArc(cx, cy, innerR, outerR, startAngle, endAngle);
 
-  const baseColor = isMinor ? '#7c3aed' : '#1d4ed8';
+  const baseColor = isMinor ? '#6446a8' : '#264f94';
   const highlightColor = isMinor ? '#a78bfa' : '#60a5fa';
-  const activeColor = isCurrentKey ? '#facc15' : (probability > 0.5 ? highlightColor : baseColor);
+  const isFocal = probability >= 0.58;
+  const activeColor = isCurrentKey ? '#facc15' : (isFocal ? highlightColor : baseColor);
 
   const handleMouseEnter = (e: React.MouseEvent) => {
     if (e.buttons === 1) {
@@ -85,17 +86,17 @@ const ArcSegment: React.FC<ArcProps> = ({
       <path
         d={path}
         fill={activeColor}
-        opacity={isCurrentKey ? 1 : (0.35 + probability * 0.65)}
-        stroke="rgba(255,255,255,0.08)"
-        strokeWidth={1}
-        style={{ transition: 'fill 0.3s, opacity 0.3s' }}
+        opacity={isCurrentKey ? 1 : (0.28 + probability * 0.72)}
+        stroke={isFocal ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.08)'}
+        strokeWidth={isFocal ? 1.6 : 1}
+        style={{ transition: 'fill 0.25s, opacity 0.25s, stroke 0.25s' }}
       />
-      {probability > 0.3 && (
+      {probability > 0.42 && (
         <circle
           cx={labelPos.x}
           cy={labelPos.y}
-          r={(outerR - innerR) * 0.35}
-          fill={`rgba(255,255,255,${probability * 0.4})`}
+          r={(outerR - innerR) * 0.34}
+          fill={`rgba(255,255,255,${probability * 0.32})`}
         />
       )}
       <text

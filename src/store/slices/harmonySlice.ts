@@ -1,6 +1,6 @@
 import type { SliceCreator, HarmonyState, HarmonyActions } from '../types';
 import type { ChordBlock } from '../../utils/typeDefinitions';
-import { getHarmonicSuggestions, detectKey, noteToMod12, transposeChordName } from '../../core/music';
+import { detectKey, transposeChordName } from '../../core/music';
 import { loadCustomPatterns, invalidatePatternCache, getDefaultCustomPatterns } from '../../patterns/patternLoader';
 import { generateId } from '../../utils/idGenerator';
 
@@ -12,14 +12,14 @@ export const initialHarmonyState: HarmonyState = {
   chordClipboard: [],
   chordTimelineViewport: { scrollLeft: 0, zoomLevel: 1.0 },
   chordSuggestions: [],
-  ghostNotes: [],
+  harmonicTemperature: 0.38,
+  activeHarmonicGap: null,
   paletteMode: 'matrix',
   matrixMode: 'diatonic',
   pattern: 'hold',
   customPatterns: getDefaultCustomPatterns(),
   chordOctaveShift: 0,
   styleMarkers: [],
-  isAutoSuggestions: false,
   draggingChord: null,
   draggingStyle: null,
 };
@@ -32,8 +32,9 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
   setPattern: (pattern) => set({ pattern }),
   setCustomPatterns: (customPatterns) => set({ customPatterns }),
   setChordOctaveShift: (chordOctaveShift) => set({ chordOctaveShift }),
-  setGhostNotes: (ghostNotes) => set({ ghostNotes }),
-  setAutoSuggestions: (isAutoSuggestions) => set({ isAutoSuggestions }),
+  setHarmonicTemperature: (temperature) => set({ harmonicTemperature: Math.max(0, Math.min(1, temperature)) }),
+  setActiveHarmonicGap: (activeHarmonicGap) => set({ activeHarmonicGap }),
+  setChordSuggestions: (chordSuggestions) => set({ chordSuggestions }),
   setDraggingChord: (draggingChord) => set({ draggingChord }),
   setDraggingStyle: (draggingStyle) => set({ draggingStyle }),
   setChordGridSnap: (chordGridSnap) => set({ chordGridSnap }),
@@ -61,7 +62,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
         selectedChordIds: [newBlock.id]
       };
     });
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   updateChordBlock: (id, updates) => {
@@ -69,7 +70,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       chordBlocks: state.chordBlocks.map(b => b.id === id ? { ...b, ...updates } : b)
         .sort((a, b) => a.startBeat - b.startBeat)
     }));
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   updateChordBlocksBatch: (updates) => {
@@ -81,7 +82,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
         return changes ? { ...b, ...changes } : b;
       }).sort((a, b) => a.startBeat - b.startBeat)
     }));
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   addChordBlocksBatch: (blocks) => {
@@ -102,7 +103,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordId: newIds[0] || null
     }));
 
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
     return newIds;
   },
 
@@ -130,7 +131,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordIds: [id, secondBlock.id]
     }));
 
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   transposeChordBlocks: (ids, semitones) => {
@@ -141,7 +142,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
         idSet.has(b.id) ? { ...b, chord: transposeChordName(b.chord, semitones) } : b
       )
     }));
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   clearChordBlocks: () => {
@@ -150,7 +151,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordId: null,
       selectedChordIds: []
     });
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   removeChordBlock: (id) => {
@@ -159,7 +160,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordId: state.selectedChordId === id ? null : state.selectedChordId,
       selectedChordIds: state.selectedChordIds.filter(selectedId => selectedId !== id)
     }));
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   setSelectedChordId: (selectedChordId) => {
@@ -167,7 +168,6 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordId,
       selectedChordIds: selectedChordId ? [selectedChordId] : []
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   setSelectedChordIds: (selectedChordIds) => {
@@ -175,7 +175,6 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordIds,
       selectedChordId: selectedChordIds[0] || null
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   toggleSelectChordId: (id, multi = false) => {
@@ -195,7 +194,6 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
         selectedChordId: nextIds[0] || null
       };
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   selectAllChords: () => {
@@ -224,7 +222,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordId: null,
       selectedChordIds: []
     }));
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   pasteChords: (targetBeat) => {
@@ -260,7 +258,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordId: newIds[0] || null
     });
 
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   duplicateSelectedChords: () => {
@@ -292,7 +290,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordId: newIds[0] || null
     });
 
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   deleteSelectedChords: () => {
@@ -303,7 +301,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       selectedChordId: null,
       selectedChordIds: []
     }));
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   moveSelectedChords: (deltaBeats) => {
@@ -325,7 +323,7 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
       }).sort((a, b) => a.startBeat - b.startBeat)
     }));
 
-    if (get().isAutoKey || get().isAutoSuggestions) get().updateSuggestions();
+    if (get().isAutoKey) get().syncAutoKey();
   },
 
   addStyleMarker: (marker) => set((state) => ({
@@ -352,84 +350,25 @@ export const createHarmonySlice: SliceCreator<HarmonyState & HarmonyActions> = (
     invalidatePatternCache();
     const newPatterns = await loadCustomPatterns();
     set({ customPatterns: newPatterns });
-    get().updateSuggestions();
   },
 
-  updateSuggestions: () => {
+  syncAutoKey: () => {
     const state = get();
-    const { chordBlocks, tracks, activeTrackId, selectedChordId, currentBeat, isAutoKey } = state;
+    if (!state.isAutoKey) return;
+    const { chordBlocks } = state;
 
-    let currentKey = state.key;
-    let currentScale = state.scale;
-    let newDetectedKey = state.detectedKey;
-
-    // Si Auto Key está activo, detectar automáticamente la tonalidad de la progresión
-    if (isAutoKey) {
-      if (chordBlocks.length > 0) {
-        const detected = detectKey(chordBlocks.map((b) => b.chord));
-        if (detected) {
-          currentKey = detected.key;
-          currentScale = detected.scale;
-          newDetectedKey = `${detected.key} ${detected.scale}`;
-          if (state.key !== detected.key || state.scale !== detected.scale || state.detectedKey !== newDetectedKey) {
-            set({ key: detected.key, scale: detected.scale, detectedKey: newDetectedKey });
-          }
-        } else if (state.detectedKey !== null) {
-          set({ detectedKey: null });
-          newDetectedKey = null;
+    if (chordBlocks.length > 0) {
+      const detected = detectKey(chordBlocks.map((b) => b.chord));
+      if (detected) {
+        const newDetectedKey = `${detected.key} ${detected.scale}`;
+        if (state.key !== detected.key || state.scale !== detected.scale || state.detectedKey !== newDetectedKey) {
+          set({ key: detected.key, scale: detected.scale, detectedKey: newDetectedKey });
         }
-      } else {
-        if (state.detectedKey !== null) {
-          set({ detectedKey: null });
-          newDetectedKey = null;
-        }
+      } else if (state.detectedKey !== null) {
+        set({ detectedKey: null });
       }
+    } else if (state.detectedKey !== null) {
+      set({ detectedKey: null });
     }
-
-    if (chordBlocks.length === 0) {
-      // Sugerencias de apertura basadas en la tonalidad activa
-      const openingSuggestions = getHarmonicSuggestions(currentKey, currentScale, []);
-      set({ chordSuggestions: openingSuggestions });
-      return;
-    }
-
-    // Ordenar bloques de acordes cronológicamente
-    const sortedBlocks = [...chordBlocks].sort((a, b) => a.startBeat - b.startBeat);
-
-    const currentBlock = selectedChordId
-      ? sortedBlocks.find((b) => b.id === selectedChordId)
-      : sortedBlocks.find(
-          (b) => currentBeat >= b.startBeat && currentBeat < b.startBeat + b.durationBeats
-        ) || sortedBlocks[sortedBlocks.length - 1];
-
-    if (!currentBlock) {
-      const openingSuggestions = getHarmonicSuggestions(currentKey, currentScale, []);
-      set({ chordSuggestions: openingSuggestions });
-      return;
-    }
-
-    // Contexto armónico: progresión hasta el acorde activo
-    const currentIdx = sortedBlocks.findIndex((b) => b.id === currentBlock.id);
-    const progressionUpToCurrent = (currentIdx !== -1
-      ? sortedBlocks.slice(0, currentIdx + 1)
-      : sortedBlocks
-    ).map((b) => b.chord);
-
-    const activeTrack = tracks.find((t) => t.id === activeTrackId);
-    const activeMelodyNotes = activeTrack ? activeTrack.notes : [];
-
-    const activeNotesAtTime = activeMelodyNotes.filter(
-      (n) => n.startBeat >= currentBlock.startBeat && n.startBeat < currentBlock.startBeat + currentBlock.durationBeats
-    );
-    const melodyPitchClasses = activeNotesAtTime.map((n) => noteToMod12(n.note));
-
-    const suggestions = getHarmonicSuggestions(
-      currentKey,
-      currentScale,
-      progressionUpToCurrent,
-      melodyPitchClasses
-    );
-
-    set({ chordSuggestions: suggestions });
   }
 });

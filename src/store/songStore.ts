@@ -73,7 +73,7 @@ export const useSongStore = create<SongStore>()(
             key: newKey
           };
         });
-        get().updateSuggestions();
+        if (get().isAutoKey) get().syncAutoKey();
       },
 
       clearSong: () => {
@@ -106,7 +106,7 @@ export const useSongStore = create<SongStore>()(
           playbackStep: 0,
         });
 
-        get().updateSuggestions();
+        if (get().isAutoKey) get().syncAutoKey();
       },
 
       importSong: (sessionInput: unknown, fallbackTitle?: string) => {
@@ -209,7 +209,7 @@ export const useSongStore = create<SongStore>()(
           ...(session.ui?.keyboardCenterNote && { keyboardCenterNote: session.ui.keyboardCenterNote })
         });
 
-        get().updateSuggestions();
+        if (get().isAutoKey) get().syncAutoKey();
 
         // Pre-cargar todos los samples de batería, piano y nodos de audio del proyecto importado
         import('../audio/toneEngine').then(({ toneEngine }) => {

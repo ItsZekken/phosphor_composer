@@ -6,13 +6,12 @@
 
 import React, { useMemo, useState, useEffect } from 'react';
 import type { NoteClass, ScaleType } from '../../utils/typeDefinitions';
-import { 
-  getChordRomanDegree, 
-  getChromaticPassingChords, 
-  getSecondaryDominants, 
-  parseChord,
-  NOTE_CLASSES 
+import {
+  getChordRomanDegree,
+  NOTE_CLASSES
 } from '../../core/music';
+import { loadHarmonyEngine } from '../../core/assistant/loaders';
+import type { BridgeOption, OrbitCandidate } from '../../core/assistant/types';
 import { toneEngine } from '../../audio/toneEngine';
 import { useSongStore } from '../../store/songStore';
 import { getChordRole } from './chordRoleUtils';
@@ -109,12 +108,18 @@ import { useShallow } from 'zustand/react/shallow';
 export const HarmonicFlowView: React.FC<HarmonicFlowViewProps> = ({ currentKey, scale }) => {
   const {
     chordBlocks,
+    tracks,
+    channels,
+    harmonicTemperature,
     setSelectedChordId,
     addChordBlock,
     updateChordBlock,
     setDraggingChord
   } = useSongStore(useShallow(state => ({
     chordBlocks: state.chordBlocks || [],
+    tracks: state.tracks || [],
+    channels: state.channels,
+    harmonicTemperature: state.harmonicTemperature,
     setSelectedChordId: state.setSelectedChordId,
     addChordBlock: state.addChordBlock,
     updateChordBlock: state.updateChordBlock,
@@ -127,6 +132,8 @@ export const HarmonicFlowView: React.FC<HarmonicFlowViewProps> = ({ currentKey, 
   const [showTechTree, setShowTechTree] = useState<boolean>(false);
   const [playingRouteId, setPlayingRouteId] = useState<string | null>(null);
   const [playingStepIndex, setPlayingStepIndex] = useState<number | null>(null);
+  const [bridgeOptions, setBridgeOptions] = useState<BridgeOption[]>([]);
+  const [orbitSubstitutions, setOrbitSubstitutions] = useState<OrbitCandidate[]>([]);
 
   const detectedSections = useMemo(() => {
     return detectSectionsAndLoops(chordBlocks);
@@ -141,62 +148,69 @@ export const HarmonicFlowView: React.FC<HarmonicFlowViewProps> = ({ currentKey, 
   const currentSection = detectedSections.find(s => s.id === activeSectionId) || detectedSections[0];
   const activeChain = useMemo(() => currentSection?.chords || [], [currentSection]);
 
-  // Conectores de paso para el puente abierto
-  const bridgeChords = useMemo(() => {
-    if (openBridgeIndex === null || !activeChain || activeChain.length === 0) return [];
-    const sourceChord = activeChain[openBridgeIndex]?.chord || currentKey;
-    const nextChord = activeChain[(openBridgeIndex + 1) % activeChain.length]?.chord || currentKey;
-
-    const passing = getChromaticPassingChords(sourceChord, currentKey, scale);
-    const parsedNext = parseChord(nextChord);
-    const secondaryDoms = getSecondaryDominants(currentKey, scale);
-
-    const targetSecDom = parsedNext 
-      ? secondaryDoms.find(sd => sd.targetChord.replace(/[0-9]/g, '') === nextChord.replace(/[0-9]/g, ''))
-      : null;
-
-    const list: Array<{ chord: string; tag: string; role: any }> = [];
-
-    if (targetSecDom) {
-      list.push({
-        chord: targetSecDom.chord,
-        tag: `V7 ➔ ${nextChord}`,
-        role: 'tension'
-      });
+  // Conectores de paso bidireccionales desde el nuevo motor armónico (lazy)
+  useEffect(() => {
+    if (openBridgeIndex === null || !activeChain || activeChain.length === 0) {
+      setBridgeOptions([]);
+      return;
     }
+    const sourceNode = activeChain[openBridgeIndex];
+    const nextNode = activeChain[(openBridgeIndex + 1) % activeChain.length];
+    if (!sourceNode) return;
 
-    passing.forEach(p => {
-      list.push({
-        chord: p.chord,
-        tag: p.type === 'line_cliche' ? 'aug' : p.type === 'chromatic_approach' ? 'semitono' : 'dim',
-        role: p.role
+    let cancelled = false;
+    loadHarmonyEngine().then((engine) => {
+      if (cancelled) return;
+      const solved = engine.solveChordBridges({
+        leftChord: sourceNode.chord,
+        rightChord: nextNode?.chord || null,
+        startBeat: sourceNode.startBeat + sourceNode.durationBeats * 0.5,
+        durationBeats: 2,
+        steps: 1,
+        key: currentKey,
+        scale,
+        temperature: harmonicTemperature,
+        tracks,
+        channels
       });
+      setBridgeOptions(solved);
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeChain, openBridgeIndex, currentKey, scale, harmonicTemperature, tracks, channels]);
 
-    return list.slice(0, 4);
-  }, [activeChain, openBridgeIndex, currentKey, scale]);
+  // Sustituciones orbitales desde el nuevo motor armónico (lazy)
+  useEffect(() => {
+    if (openOrbitChordIndex === null || !activeChain[openOrbitChordIndex]) {
+      setOrbitSubstitutions([]);
+      return;
+    }
+    const targetNode = activeChain[openOrbitChordIndex];
+    const leftNode = openOrbitChordIndex > 0 ? activeChain[openOrbitChordIndex - 1] : null;
+    const rightNode = openOrbitChordIndex < activeChain.length - 1 ? activeChain[openOrbitChordIndex + 1] : null;
 
-  // Sustituciones orbitales para el acorde con órbita abierta
-  const orbitSubstitutions = useMemo(() => {
-    if (openOrbitChordIndex === null || !activeChain[openOrbitChordIndex]) return [];
-    const chord = activeChain[openOrbitChordIndex].chord;
-    const parsed = parseChord(chord);
-    if (!parsed) return [];
-
-    const root = parsed.root;
-    const isMinor = parsed.quality === 'minor' || parsed.quality === 'minor7';
-
-    const results: Array<{ chord: string; tag: string }> = [];
-    results.push({ chord: `${root}aug`, tag: 'aug' });
-    results.push({ chord: isMinor ? root : `${root}m`, tag: isMinor ? 'Mayor' : 'Menor' });
-    results.push({ chord: isMinor ? `${root}m6` : `${root}6`, tag: '6th' });
-
-    const rootVal = NOTE_CLASSES.indexOf(root);
-    const tritoneRoot = NOTE_CLASSES[(rootVal + 6) % 12];
-    results.push({ chord: `${tritoneRoot}7`, tag: 'Tritono' });
-
-    return results;
-  }, [activeChain, openOrbitChordIndex]);
+    let cancelled = false;
+    loadHarmonyEngine().then((engine) => {
+      if (cancelled) return;
+      const subs = engine.solveChordOrbit({
+        chord: targetNode.chord,
+        leftChord: leftNode?.chord || null,
+        rightChord: rightNode?.chord || null,
+        startBeat: targetNode.startBeat,
+        durationBeats: targetNode.durationBeats,
+        key: currentKey,
+        scale,
+        temperature: harmonicTemperature,
+        tracks,
+        channels
+      });
+      setOrbitSubstitutions(subs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeChain, openOrbitChordIndex, currentKey, scale, harmonicTemperature, tracks, channels]);
 
   // Rutas alternativas (Tech Tree de líneas temporales paralelas)
   const evolutionaryRoutes = useMemo(() => {
@@ -376,12 +390,14 @@ export const HarmonicFlowView: React.FC<HarmonicFlowViewProps> = ({ currentKey, 
                         {orbitSubstitutions.map((sub, si) => (
                           <div
                             key={`${sub.chord}-${si}`}
-                            className="orbit-satellite-node"
+                            className={`orbit-satellite-node ${sub.role}`}
                             onMouseDown={(e) => handleMouseDownChord(sub.chord, e)}
-                            title={`${sub.chord} (${sub.tag})`}
                           >
+                            <span
+                              className="legend-dot"
+                              style={{ backgroundColor: `var(--role-${sub.role})`, width: '5px', height: '5px', flexShrink: 0 }}
+                            />
                             <span className="satellite-chord">{sub.chord}</span>
-                            <span className="satellite-tag">{sub.tag}</span>
                             <button
                               type="button"
                               className="satellite-action-btn"
@@ -389,7 +405,7 @@ export const HarmonicFlowView: React.FC<HarmonicFlowViewProps> = ({ currentKey, 
                                 e.stopPropagation();
                                 handleReplaceChord(idx, sub.chord);
                               }}
-                              title="Reemplazar"
+                              aria-label="Reemplazar"
                             >
                               <CornerDownRight size={10} />
                             </button>
@@ -421,24 +437,31 @@ export const HarmonicFlowView: React.FC<HarmonicFlowViewProps> = ({ currentKey, 
                     {isBridgeOpen && (
                       <div className="bridge-arc-overhead">
                         <div className="bridge-arc-satellites">
-                          {bridgeChords.map((bc, bi) => (
-                            <div
-                              key={`${bc.chord}-${bi}`}
-                              className={`bridge-satellite-chip ${bc.role}`}
-                              onMouseDown={(e) => handleMouseDownChord(bc.chord, e)}
-                            >
-                              <span className="chip-chord">{bc.chord}</span>
-                              <span className="chip-tag">{bc.tag}</span>
-                              <button
-                                type="button"
-                                className="chip-insert-btn"
-                                onClick={() => handleInsertConnector(bc.chord, node.startBeat)}
-                                title="Intercalar"
+                          {bridgeOptions.map((opt, bi) => {
+                            const first = opt.chords[0];
+                            if (!first) return null;
+                            return (
+                              <div
+                                key={`${opt.id}-${bi}`}
+                                className={`bridge-satellite-chip ${first.role}`}
+                                onMouseDown={(e) => handleMouseDownChord(first.chord, e)}
                               >
-                                <Plus size={9} />
-                              </button>
-                            </div>
-                          ))}
+                                <span
+                                  className="legend-dot"
+                                  style={{ backgroundColor: `var(--role-${first.role})`, width: '5px', height: '5px' }}
+                                />
+                                <span className="chip-chord">{first.chord}</span>
+                                <button
+                                  type="button"
+                                  className="chip-insert-btn"
+                                  onClick={() => handleInsertConnector(first.chord, node.startBeat)}
+                                  aria-label="Intercalar"
+                                >
+                                  <Plus size={9} />
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     )}

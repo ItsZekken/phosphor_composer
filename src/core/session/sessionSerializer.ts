@@ -479,8 +479,7 @@ export function migrateLegacyToV2(raw: LegacySessionV1): { session: SessionV2; w
       crtParams: raw.crtParams,
       isKeyboardMelodyEnabled: raw.isKeyboardMelodyEnabled,
       isKeyboardChromatic: raw.isKeyboardChromatic,
-      keyboardCenterNote: raw.keyboardCenterNote || 'C4',
-      isAutoSuggestions: raw.isAutoSuggestions
+      keyboardCenterNote: raw.keyboardCenterNote || 'C4'
     }
   };
 
@@ -650,8 +649,7 @@ export function serializeSession(state: any, metadataUpdates?: Partial<SessionMe
       crtParams: state.crtParams,
       isKeyboardMelodyEnabled: state.isKeyboardMelodyEnabled,
       isKeyboardChromatic: state.isKeyboardChromatic,
-      keyboardCenterNote: state.keyboardCenterNote || 'C4',
-      isAutoSuggestions: state.isAutoSuggestions
+      keyboardCenterNote: state.keyboardCenterNote || 'C4'
     }
   };
 }

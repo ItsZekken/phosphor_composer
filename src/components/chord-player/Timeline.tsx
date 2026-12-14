@@ -34,7 +34,64 @@ import { useTimelineNavigation } from '../../hooks/useTimelineNavigation';
 import { TimelinePlayhead } from './timeline/TimelinePlayhead';
 import { TimelineBlock } from './timeline/TimelineBlock';
 import { TimelineMarkerTrack } from './timeline/TimelineMarkerTrack';
+import { TimelineGapSlot } from './timeline/TimelineGapSlot';
+import { BridgePrismPopover } from './timeline/BridgePrismPopover';
+import { ChordOrbitPopover } from './timeline/ChordOrbitPopover';
 import { useTimelineShortcuts } from './hooks/useTimelineShortcuts';
+import type { BridgeOption, TimelineGap } from '../../core/assistant/types';
+
+function computeTimelineGapsFast(chordBlocks: ChordBlock[], beatsPerMeasure: number): TimelineGap[] {
+  if (!chordBlocks || chordBlocks.length === 0) return [];
+  const sorted = [...chordBlocks].sort((a, b) => a.startBeat - b.startBeat);
+  const gaps: TimelineGap[] = [];
+
+  if (sorted[0].startBeat >= 1) {
+    gaps.push({
+      id: `gap-lead-0-${sorted[0].startBeat}`,
+      startBeat: 0,
+      durationBeats: sorted[0].startBeat,
+      leftChord: null,
+      rightChord: sorted[0].chord,
+      kind: 'bridge'
+    });
+  }
+
+  let cursorEnd = sorted[0].startBeat + sorted[0].durationBeats;
+  let cursorChord = sorted[0].chord;
+
+  for (let i = 1; i < sorted.length; i++) {
+    const block = sorted[i];
+    const gapBeats = block.startBeat - cursorEnd;
+    if (gapBeats >= 1 - 1e-4) {
+      gaps.push({
+        id: `gap-${cursorEnd}-${block.startBeat}`,
+        startBeat: cursorEnd,
+        durationBeats: Number(gapBeats.toFixed(3)),
+        leftChord: cursorChord,
+        rightChord: block.chord,
+        kind: 'bridge'
+      });
+    }
+    const blockEnd = block.startBeat + block.durationBeats;
+    if (blockEnd >= cursorEnd) {
+      cursorEnd = blockEnd;
+      cursorChord = block.chord;
+    }
+  }
+
+  const lastBlock = sorted[sorted.length - 1];
+  const tailDur = Math.max(2, Math.min(beatsPerMeasure * 2, lastBlock.durationBeats || beatsPerMeasure));
+  gaps.push({
+    id: `gap-tail-${cursorEnd}`,
+    startBeat: cursorEnd,
+    durationBeats: tailDur,
+    leftChord: cursorChord,
+    rightChord: null,
+    kind: 'tail'
+  });
+
+  return gaps;
+}
 
 interface DragState {
   id: string;
@@ -130,6 +187,7 @@ export const Timeline: React.FC = () => {
     customPatterns,
     draggingChord,
     setDraggingStyle,
+    setActiveHarmonicGap,
     chordTimelineViewport,
     setChordTimelineViewport
   } = useSongStore(useShallow(state => ({
@@ -171,6 +229,7 @@ export const Timeline: React.FC = () => {
     customPatterns: state.customPatterns || [],
     draggingChord: state.draggingChord,
     setDraggingStyle: state.setDraggingStyle,
+    setActiveHarmonicGap: state.setActiveHarmonicGap,
     chordTimelineViewport: state.chordTimelineViewport,
     setChordTimelineViewport: state.setChordTimelineViewport
   })));
@@ -261,7 +320,33 @@ export const Timeline: React.FC = () => {
   const [scrollLeft, setScrollLeft] = useState(chordTimelineViewport?.scrollLeft || 0);
   const [viewportWidth, setViewportWidth] = useState(1200);
   const [popoverChordId, setPopoverChordId] = useState<string | null>(null);
+  const [openGapState, setOpenGapState] = useState<{ gap: TimelineGap; rect: DOMRect } | null>(null);
+  const [openOrbitState, setOpenOrbitState] = useState<{ blockId: string; rect: DOMRect } | null>(null);
   const scrollPersistTimerRef = useRef<number | null>(null);
+
+  const closeHarmonicPopovers = useCallback(() => {
+    setOpenGapState(null);
+    setOpenOrbitState(null);
+    setActiveHarmonicGap(null);
+  }, [setActiveHarmonicGap]);
+
+  useEffect(() => {
+    return () => {
+      setActiveHarmonicGap(null);
+    };
+  }, [setActiveHarmonicGap]);
+
+  useEffect(() => {
+    if (!openGapState && !openOrbitState) return;
+    const vp = viewportRef.current;
+    const handleDismiss = () => closeHarmonicPopovers();
+    vp?.addEventListener('scroll', handleDismiss, { passive: true });
+    window.addEventListener('resize', handleDismiss);
+    return () => {
+      vp?.removeEventListener('scroll', handleDismiss);
+      window.removeEventListener('resize', handleDismiss);
+    };
+  }, [openGapState, openOrbitState, closeHarmonicPopovers]);
 
   const persistScrollLeft = useCallback((nextLeft: number) => {
     if (scrollPersistTimerRef.current !== null) {
@@ -368,8 +453,76 @@ export const Timeline: React.FC = () => {
     });
   }, []);
 
+  const sortedAllBlocks = useMemo(() => {
+    return [...chordBlocks].sort((a, b) => a.startBeat - b.startBeat);
+  }, [chordBlocks]);
+
+  const visibleTimelineGaps = useMemo(() => {
+    const gaps = computeTimelineGapsFast(sortedAllBlocks, beatsPerMeasure);
+    const padBeats = 8;
+    const minBeat = scrollLeft / BEAT_WIDTH - padBeats;
+    const maxBeat = (scrollLeft + viewportWidth) / BEAT_WIDTH + padBeats;
+    return gaps.filter((g) => g.startBeat + g.durationBeats >= minBeat && g.startBeat <= maxBeat);
+  }, [sortedAllBlocks, beatsPerMeasure, scrollLeft, viewportWidth, BEAT_WIDTH]);
+
+  const handleOpenGap = useCallback((gap: TimelineGap, rect: DOMRect) => {
+    setPopoverChordId(null);
+    setOpenOrbitState(null);
+    setOpenGapState((prev) => {
+      if (prev && prev.gap.id === gap.id) {
+        setActiveHarmonicGap(null);
+        return null;
+      }
+      setActiveHarmonicGap({
+        id: gap.id,
+        startBeat: gap.startBeat,
+        durationBeats: gap.durationBeats,
+        leftChord: gap.leftChord,
+        rightChord: gap.rightChord
+      });
+      return { gap, rect };
+    });
+  }, [setActiveHarmonicGap]);
+
+  const handleCommitBridge = useCallback((gap: TimelineGap, option: BridgeOption) => {
+    let cursor = gap.startBeat;
+    const newBlocks = option.chords.map((step) => {
+      const blk = {
+        chord: step.chord,
+        startBeat: Number(cursor.toFixed(3)),
+        durationBeats: step.durationBeats
+      };
+      cursor += step.durationBeats;
+      return blk;
+    });
+    addChordBlocksBatch(newBlocks);
+    setOpenGapState(null);
+    setActiveHarmonicGap(null);
+  }, [addChordBlocksBatch, setActiveHarmonicGap]);
+
+  const handleOpenOrbit = useCallback((block: ChordBlock, rect: DOMRect) => {
+    setPopoverChordId(null);
+    setOpenGapState(null);
+    setActiveHarmonicGap(null);
+    setOpenOrbitState((prev) => (prev && prev.blockId === block.id ? null : { blockId: block.id, rect }));
+  }, [setActiveHarmonicGap]);
+
+  const activeOrbitContext = useMemo(() => {
+    if (!openOrbitState) return null;
+    const idx = sortedAllBlocks.findIndex((b) => b.id === openOrbitState.blockId);
+    if (idx === -1) return null;
+    return {
+      block: sortedAllBlocks[idx],
+      leftChord: idx > 0 ? sortedAllBlocks[idx - 1].chord : null,
+      rightChord: idx < sortedAllBlocks.length - 1 ? sortedAllBlocks[idx + 1].chord : null,
+      rect: openOrbitState.rect
+    };
+  }, [openOrbitState, sortedAllBlocks]);
+
   const handleEscape = useCallback(() => {
-    if (popoverChordId) {
+    if (openGapState || openOrbitState) {
+      closeHarmonicPopovers();
+    } else if (popoverChordId) {
       setPopoverChordId(null);
     } else if (isSliceToolActive) {
       setIsSliceToolActive(false);
@@ -377,7 +530,7 @@ export const Timeline: React.FC = () => {
     } else if (selectedChordIds.length > 0) {
       setSelectedChordIds([]);
     }
-  }, [popoverChordId, isSliceToolActive, selectedChordIds.length, setSelectedChordIds]);
+  }, [openGapState, openOrbitState, closeHarmonicPopovers, popoverChordId, isSliceToolActive, selectedChordIds.length, setSelectedChordIds]);
 
   const handleToggleSliceTool = useCallback(() => {
     setIsSliceToolActive(prev => {
@@ -1112,6 +1265,18 @@ export const Timeline: React.FC = () => {
             </div>
           )}
 
+          {/* Huecos Magnéticos (Puentes Bidireccionales y Continuación) */}
+          {visibleTimelineGaps.map((gap) => (
+            <TimelineGapSlot
+              key={gap.id}
+              gap={gap}
+              beatWidth={BEAT_WIDTH}
+              isActive={openGapState?.gap.id === gap.id}
+              isInteractionBlocked={Boolean(draggingChord || activeDrag || lasso.isActive || isSliceToolActive)}
+              onOpenGap={handleOpenGap}
+            />
+          ))}
+
           {/* Bloques de acordes */}
           {visibleChordBlocks.map((block) => {
             const isSelected = selectedChordIds.includes(block.id);
@@ -1154,10 +1319,12 @@ export const Timeline: React.FC = () => {
                 onContextMenu={handleBlockContextMenu}
                 onDoubleClick={(e, b) => {
                   e.stopPropagation();
+                  closeHarmonicPopovers();
                   setSelectedChordId(b.id);
                   setSelectedChordIds([b.id]);
                   setPopoverChordId(b.id);
                 }}
+                onOpenOrbit={handleOpenOrbit}
               />
             );
           })}
@@ -1226,6 +1393,28 @@ export const Timeline: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Prisma flotante de Puentes Bidireccionales */}
+      {openGapState && (
+        <BridgePrismPopover
+          gap={openGapState.gap}
+          anchorRect={openGapState.rect}
+          onCommitBridge={handleCommitBridge}
+          onClose={closeHarmonicPopovers}
+        />
+      )}
+
+      {/* Órbita flotante de Sustituciones */}
+      {activeOrbitContext && (
+        <ChordOrbitPopover
+          block={activeOrbitContext.block}
+          leftChord={activeOrbitContext.leftChord}
+          rightChord={activeOrbitContext.rightChord}
+          anchorRect={activeOrbitContext.rect}
+          onReplace={(blockId, nextChord) => updateChordBlock(blockId, { chord: nextChord })}
+          onClose={closeHarmonicPopovers}
+        />
+      )}
 
       {/* Popover de Propiedades */}
       {popoverChordId && activePopoverBlock && (

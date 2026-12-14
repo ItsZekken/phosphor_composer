@@ -182,7 +182,6 @@ export const createPlaylistSlice: StateCreator<
         ? [{ trackId, regionId: res.rightRegionId }]
         : [{ trackId, regionId: res.leftRegionId }]
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   repeatMelodyRegion: (trackId, regionId) => {
@@ -203,7 +202,6 @@ export const createPlaylistSlice: StateCreator<
       melodyNotes: activeTrack ? activeTrack.notes : state.melodyNotes,
       selectedMelodyRegionRefs: [{ trackId, regionId: res.regionId }]
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   duplicateSelectedMelodyRegions: (customSpanBeats) => {
@@ -222,7 +220,6 @@ export const createPlaylistSlice: StateCreator<
       melodyNotes: activeTrack ? activeTrack.notes : state.melodyNotes,
       selectedMelodyRegionRefs: nextSelectedRefs
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
     return nextSelectedRefs;
   },
 
@@ -237,7 +234,6 @@ export const createPlaylistSlice: StateCreator<
       melodyNotes: activeTrack ? activeTrack.notes : state.melodyNotes,
       selectedMelodyRegionRefs: []
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   toggleMuteSelectedMelodyRegions: () => {
@@ -295,7 +291,6 @@ export const createPlaylistSlice: StateCreator<
       melodyNotes: activeTrack ? activeTrack.notes : state.melodyNotes,
       selectedMelodyRegionRefs: nextSelectedRefs
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   jumpToHarmonyEditor: (chordId) => {

@@ -24,16 +24,15 @@ import {
   getBlockNotes,
   resolvePatternNoteToChord,
   renderChordPattern,
-  detectKey,
-  getHarmonicSuggestions
+  detectKey
 } from '../src/core/music/index';
 
 function assert(condition: boolean, msg: string) {
   if (!condition) {
-    console.error(`❌ FAIL: ${msg}`);
+    console.error(`âŒ FAIL: ${msg}`);
     process.exit(1);
   } else {
-    console.log(`✅ PASS: ${msg}`);
+    console.log(`âœ… PASS: ${msg}`);
   }
 }
 
@@ -123,9 +122,4 @@ assert(detectedC !== null && detectedC.key === 'C' && detectedC.scale === 'major
 const detectedEb = detectKey(['Eb', 'Ab', 'Bb', 'Cm']);
 assert(detectedEb !== null && (detectedEb.key === 'D#' || detectedEb.key === 'Eb') && detectedEb.scale === 'major', 'Detected Eb/D# major from [Eb, Ab, Bb, Cm]');
 
-console.log('\n--- 7. Testing Harmony Advisor ---');
-const suggestions = getHarmonicSuggestions('C', 'major', ['C', 'F', 'G']);
-assert(suggestions.length > 0, 'Got harmonic suggestions');
-assert(suggestions[0].chord === 'C' || suggestions[0].chord === 'Cmaj7' || suggestions[0].chord === 'Am', `Top suggestion after G in C major resolves to tonic or submediant (got ${suggestions[0].chord})`);
-
-console.log('\n🎉 ALL PURE MUSIC DOMAIN TESTS PASSED WITH 100% SUCCESS!');
+console.log('\nðŸŽ‰ ALL PURE MUSIC DOMAIN TESTS PASSED WITH 100% SUCCESS!');

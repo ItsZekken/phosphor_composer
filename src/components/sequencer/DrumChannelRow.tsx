@@ -7,7 +7,7 @@ import { Knob } from '../ui/Knob';
 import { DRUM_CATEGORIES, getSamplesByCategory } from '../../constants/drumSamples';
 import { CustomSelect } from '../ui/CustomSelect';
 import type { SelectGroup } from '../ui/CustomSelect';
-import { Trash2, Sparkles, RefreshCw, Upload } from 'lucide-react';
+import { Trash2, Sparkles, RefreshCw, Upload, Lock, Unlock, Dices } from 'lucide-react';
 import { ContextMenuContainer } from '../ui/ContextMenuContainer';
 import { importCustomDrumSamples, hasExternalFilesPayload } from '../../core/session/projectFileImport';
 import { audioBufferRegistry } from '../../core/audio/audioBufferRegistry';
@@ -27,6 +27,7 @@ interface Props {
   isFileDragOver?: boolean;
   onFileDragOverChannel?: (channelId: string) => void;
   onFileDropChannel?: (channelId: string, files: File[]) => void;
+  onRerollChannel?: (channelId: string) => void;
 }
 
 // Subcomponente aislado para el LED del medidor de actividad
@@ -201,7 +202,8 @@ export const DrumChannelRow: React.FC<Props> = React.memo(({
   isDragOver,
   isFileDragOver,
   onFileDragOverChannel,
-  onFileDropChannel
+  onFileDropChannel,
+  onRerollChannel
 }) => {
   const toggleDrumStep = useSongStore(s => s.toggleDrumStep);
   const setDrumStepVelocity = useSongStore(s => s.setDrumStepVelocity);
@@ -211,6 +213,8 @@ export const DrumChannelRow: React.FC<Props> = React.memo(({
   const removeCustomDrumSample = useSongStore(s => s.removeCustomDrumSample);
   const currentDrumPatternEdit = useSongStore(s => s.currentDrumPatternEdit);
   const patternLengths = useSongStore(s => s.patternLengths);
+  const isLocked = useSongStore(s => s.lockedDrumChannelIds.includes(channel.id));
+  const toggleLockDrumChannel = useSongStore(s => s.toggleLockDrumChannel);
   const currentPatternLength = (patternLengths && patternLengths[currentDrumPatternEdit]) || 16;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewSeqRef = useRef(0);
@@ -393,7 +397,7 @@ export const DrumChannelRow: React.FC<Props> = React.memo(({
 
   return (
     <div 
-      className={`drum-channel-container ${isExpanded ? 'expanded' : ''} ${isDragging ? 'dragging-channel' : ''} ${isDragOver ? 'drag-over-channel' : ''} ${isFileDragOver ? 'file-drop-target' : ''}`}
+      className={`drum-channel-container ${isExpanded ? 'expanded' : ''} ${isDragging ? 'dragging-channel' : ''} ${isDragOver ? 'drag-over-channel' : ''} ${isFileDragOver ? 'file-drop-target' : ''} ${isLocked ? 'channel-locked' : ''}`}
       style={{ width: `${channelRowWidth}px`, maxWidth: 'none' }}
       onDragOver={(e) => {
         if (!hasExternalFilesPayload(e)) return;
@@ -542,7 +546,7 @@ export const DrumChannelRow: React.FC<Props> = React.memo(({
 
           <div 
             className="drum-sample-selector" 
-            style={{ width: '160px' }}
+            style={{ width: '132px' }}
             onMouseDown={(e) => e.stopPropagation()}
             onMouseEnter={() => setIsInteractiveHovered(true)}
             onMouseLeave={() => setIsInteractiveHovered(false)}
@@ -606,6 +610,24 @@ export const DrumChannelRow: React.FC<Props> = React.memo(({
                 className={`ms-btn ${channel.solo ? 'active-solo' : ''}`}
                 onClick={(e) => { e.stopPropagation(); updateDrumChannel(channel.id, { solo: !channel.solo }); }}
               >S</button>
+            </div>
+            <div className="drum-pulse-actions">
+              <button
+                type="button"
+                className={`ms-btn pulse-lock-btn ${isLocked ? 'locked' : ''}`}
+                onClick={(e) => { e.stopPropagation(); toggleLockDrumChannel(channel.id); }}
+                aria-label="Bloquear canal"
+              >
+                {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
+              </button>
+              <button
+                type="button"
+                className="ms-btn pulse-ch-roll-btn"
+                onClick={(e) => { e.stopPropagation(); onRerollChannel?.(channel.id); }}
+                aria-label="Mutar solo este canal"
+              >
+                <Dices size={10} />
+              </button>
             </div>
           </div>
         </div>
