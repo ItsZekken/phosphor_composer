@@ -64,6 +64,8 @@ export const DrumPulsePopover: React.FC<DrumPulsePopoverProps> = ({
   const popoverRef = useRef<HTMLDivElement>(null);
   const padRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
+  const rafMoveRef = useRef<number>(0);
+  const pendingCoordsRef = useRef<{ syncopation: number; density: number } | null>(null);
   const latestStateRef = useRef(pulseState);
   latestStateRef.current = pulseState;
 
@@ -126,14 +128,33 @@ export const DrumPulsePopover: React.FC<DrumPulsePopoverProps> = ({
     if (!draggingRef.current) return;
     const coords = computeXYFromPointer(e.clientX, e.clientY);
     if (!coords) return;
-    const next: PulseState = { ...latestStateRef.current, ...coords };
-    onUpdateState(next);
-    onGenerateSingle(next, false);
+    pendingCoordsRef.current = coords;
+    if (rafMoveRef.current) return;
+    rafMoveRef.current = requestAnimationFrame(() => {
+      rafMoveRef.current = 0;
+      const latestCoords = pendingCoordsRef.current;
+      if (!latestCoords) return;
+      pendingCoordsRef.current = null;
+      const next: PulseState = { ...latestStateRef.current, ...latestCoords };
+      onUpdateState(next);
+      onGenerateSingle(next, false);
+    });
   };
 
   const handlePadPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
+    if (rafMoveRef.current) {
+      cancelAnimationFrame(rafMoveRef.current);
+      rafMoveRef.current = 0;
+    }
+    const pending = pendingCoordsRef.current;
+    if (pending) {
+      pendingCoordsRef.current = null;
+      const next: PulseState = { ...latestStateRef.current, ...pending };
+      onUpdateState(next);
+      onGenerateSingle(next, false);
+    }
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -141,6 +162,12 @@ export const DrumPulsePopover: React.FC<DrumPulsePopoverProps> = ({
     }
     useSongStore.temporal.getState().resume();
   };
+
+  useEffect(() => {
+    return () => {
+      if (rafMoveRef.current) cancelAnimationFrame(rafMoveRef.current);
+    };
+  }, []);
 
   const POPOVER_W = 244;
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;

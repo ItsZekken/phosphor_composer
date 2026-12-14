@@ -330,13 +330,15 @@ export const DrumChannelRow: React.FC<Props> = React.memo(({
     setDrumStepVelocity(channel.id, stepIndex, currentDrumPatternEdit, newVelocity);
   }, [channel.id, currentDrumPatternEdit, isDrawingVelocity, setDrumStepVelocity]);
 
-  // Colores de la paleta
+  // Colores de la paleta + memoización de pasos activos (evita re-suscribir liveTelemetryBus en cada render)
   const colors = ['var(--reposo)', 'var(--subdominante)', 'var(--tension)', 'var(--spicy)', 'var(--exotic)'];
   const channelColor = colors[channelIndex % colors.length];
-  const fullPattern = (channel.patterns && channel.patterns[currentDrumPatternEdit]) || [];
-  const activePattern = Array.from({ length: currentPatternLength }).map((_, i) =>
-    fullPattern[i] || { isActive: false, velocity: 0.8 }
-  );
+  const rawPatternRef = channel.patterns?.[currentDrumPatternEdit];
+  const activePattern = useMemo(() => {
+    const src = rawPatternRef || [];
+    if (src.length === currentPatternLength) return src;
+    return Array.from({ length: currentPatternLength }, (_, i) => src[i] || { isActive: false, velocity: 0.8 });
+  }, [rawPatternRef, currentPatternLength]);
   const channelRowWidth = 362 + currentPatternLength * 30;
 
   // Cargar lista de muestras por categorías (incluyendo samples importados si existen)

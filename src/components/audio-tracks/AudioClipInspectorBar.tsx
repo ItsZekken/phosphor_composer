@@ -16,10 +16,12 @@ import {
   RotateCcw,
   ScissorsLineDashed,
   Sparkles,
+  Triangle,
   Unlock,
   Volume2,
   Wand2
 } from 'lucide-react';
+import { AudioPrismPopover } from './AudioPrismPopover';
 import { useSongStore } from '../../store/songStore';
 import {
   clamp,
@@ -71,6 +73,7 @@ export const AudioClipInspectorBar: React.FC = () => {
     selectedClip?.detectedBpm ? String(selectedClip.detectedBpm) : ''
   );
   const [fitMenuPos, setFitMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const [prismRect, setPrismRect] = useState<DOMRect | null>(null);
   const fitMenuRef = useRef<HTMLDivElement | null>(null);
   const fitBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -78,6 +81,7 @@ export const AudioClipInspectorBar: React.FC = () => {
     setNameInput(selectedClip?.name || '');
     setBpmInput(selectedClip?.detectedBpm ? String(selectedClip.detectedBpm) : '');
     setFitMenuPos(null);
+    setPrismRect(null);
   }, [selectedClip?.id, selectedClip?.name, selectedClip?.detectedBpm]);
 
   useEffect(() => {
@@ -442,6 +446,34 @@ export const AudioClipInspectorBar: React.FC = () => {
           </button>
         )}
       </div>
+
+      <div className="inspector-divider" />
+
+      {/* 6. Oído Prisma (Tonalidad, Armonía, Notas y Drums en 1 clic) */}
+      <div className="inspector-group">
+        <button
+          type="button"
+          className={`inspector-btn compact prism-trigger-btn ${prismRect ? 'active' : ''}`}
+          onClick={(e) => {
+            if (prismRect) {
+              setPrismRect(null);
+            } else {
+              setPrismRect(e.currentTarget.getBoundingClientRect());
+            }
+          }}
+          aria-label="Oído Prisma"
+        >
+          <Triangle size={11} />
+        </button>
+      </div>
+
+      {prismRect && (
+        <AudioPrismPopover
+          clip={selectedClip}
+          anchorRect={prismRect}
+          onClose={() => setPrismRect(null)}
+        />
+      )}
     </div>
   );
 };

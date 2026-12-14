@@ -5,6 +5,7 @@
  */
 
 import {
+  NOTE_CLASSES,
   SCALE_INTERVALS,
   getDiatonicChords,
   getChordRomanDegree,
@@ -17,7 +18,7 @@ import {
   noteToMod12,
   mod12ToNote
 } from '../music';
-import type { ChordBlock, ChordSuggestion, NoteClass, ScaleType, PianoRollTrack, ChannelConfig } from '../../utils/typeDefinitions';
+import type { ChordBlock, ChordSuggestion, NoteClass, ScaleType, PianoRollTrack, ChannelConfig, MelodyNote } from '../../utils/typeDefinitions';
 import type {
   HarmonicRole,
   TimelineGap,
@@ -27,7 +28,12 @@ import type {
   MelodyPitchWeightMap,
   MagneticFieldInput,
   BridgeSolveInput,
-  OrbitSolveInput
+  OrbitSolveInput,
+  KeySuggestion,
+  HarmonicChromaWindow,
+  HarmonizeWindowsInput,
+  HarmonizeMelodyInput,
+  SectionBInput
 } from './types';
 
 // ============================================================================
@@ -1195,4 +1201,521 @@ export function solveChordOrbit(input: OrbitSolveInput): OrbitCandidate[] {
   }
 
   return result;
+}
+
+// ============================================================================
+// 8. DETECCIÓN TONAL PONDERADA (PERFILES TEMPERLEY/KRUMHANSL + MODOS)
+// ============================================================================
+
+const MODE_KEY_PROFILES: Record<Exclude<ScaleType, 'locrian'>, number[]> = {
+  // Perfiles de afinidad por semitono relativo a la tónica (0..11)
+  major:      [6.35, 1.50, 3.48, 1.80, 4.38, 4.09, 1.90, 5.19, 1.80, 3.66, 1.75, 2.88],
+  minor:      [6.33, 1.65, 3.52, 5.38, 1.85, 3.53, 1.90, 4.75, 3.98, 2.15, 3.34, 2.75],
+  dorian:     [6.20, 1.40, 3.70, 5.20, 1.50, 3.70, 1.70, 4.85, 1.75, 4.25, 3.55, 1.65],
+  mixolydian: [6.25, 1.45, 3.50, 1.60, 4.45, 3.95, 1.65, 5.10, 1.65, 3.60, 4.10, 1.65],
+  lydian:     [6.20, 1.40, 3.65, 1.55, 4.45, 1.70, 4.20, 5.10, 1.60, 3.65, 1.55, 3.10],
+  phrygian:   [6.20, 4.15, 1.60, 5.10, 1.55, 3.65, 1.60, 4.85, 3.85, 1.60, 3.45, 1.55]
+};
+
+const MODE_SHORT_LABEL: Record<ScaleType, (root: NoteClass) => string> = {
+  major:      (r) => r,
+  minor:      (r) => `${r}m`,
+  dorian:     (r) => `${r} dor`,
+  mixolydian: (r) => `${r} mix`,
+  lydian:     (r) => `${r} lyd`,
+  phrygian:   (r) => `${r} phr`,
+  locrian:    (r) => `${r} loc`
+};
+
+function pearsonCorrelation(a: number[], b: number[]): number {
+  let meanA = 0;
+  let meanB = 0;
+  for (let i = 0; i < 12; i++) {
+    meanA += a[i];
+    meanB += b[i];
+  }
+  meanA /= 12;
+  meanB /= 12;
+
+  let num = 0;
+  let denA = 0;
+  let denB = 0;
+  for (let i = 0; i < 12; i++) {
+    const da = a[i] - meanA;
+    const db = b[i] - meanB;
+    num += da * db;
+    denA += da * da;
+    denB += db * db;
+  }
+  const denom = Math.sqrt(denA * denB);
+  return denom > 1e-8 ? num / denom : 0;
+}
+
+/**
+ * Estima las mejores tonalidades sugeridas desde un vector cromático de 12 bins (audio o melodía).
+ * Opcionalmente acepta pistas de tónica (nota grave/inicial/final de frase) para desempatar relativos.
+ */
+export function detectWeightedKeysFromChroma(
+  chroma12: number[],
+  options?: { anchorPc?: number | null; finalPc?: number | null; limit?: number }
+): KeySuggestion[] {
+  const sum = chroma12.reduce((acc, v) => acc + Math.max(0, v), 0);
+  if (sum <= 1e-6) return [];
+
+  const normChroma = chroma12.map((v) => Math.max(0, v) / sum);
+  const modes: Array<Exclude<ScaleType, 'locrian'>> = ['major', 'minor', 'dorian', 'mixolydian', 'lydian', 'phrygian'];
+
+  const raw: Array<{ key: NoteClass; scale: ScaleType; score: number }> = [];
+
+  for (let rootPc = 0; rootPc < 12; rootPc++) {
+    const key = NOTE_CLASSES[rootPc];
+    // Rotar el cromagrama para alinearlo a la tónica candidata
+    const rotated = new Array<number>(12);
+    for (let i = 0; i < 12; i++) {
+      rotated[i] = normChroma[(rootPc + i) % 12];
+    }
+
+    for (const scale of modes) {
+      const profile = MODE_KEY_PROFILES[scale];
+      const corr = pearsonCorrelation(rotated, profile); // [-1..1]
+
+      // Cobertura diatónica real
+      const scaleSet = new Set(SCALE_INTERVALS[scale]);
+      let inScaleMass = 0;
+      for (let i = 0; i < 12; i++) {
+        if (scaleSet.has(i)) inScaleMass += rotated[i];
+      }
+
+      // Desempates musicales naturales:
+      // 1) Tónica presente en el bajo/inicio/final de frase
+      let anchorBonus = 0;
+      if (options?.anchorPc === rootPc) anchorBonus += 0.11;
+      if (options?.finalPc === rootPc) anchorBonus += 0.14;
+      // 2) Mayor y menor tradicional tienen ligero prior sobre modos que comparten exactamente las mismas notas
+      const priorBonus = scale === 'major' || scale === 'minor' ? 0.08 : 0;
+      // 3) Presencia de la tónica + 5ta en el cromagrama
+      const tonicStrength = rotated[0] * 0.18 + rotated[7] * 0.08;
+
+      const score = corr * 0.52 + inScaleMass * 0.28 + anchorBonus + priorBonus + tonicStrength;
+      raw.push({ key, scale, score });
+    }
+  }
+
+  raw.sort((a, b) => b.score - a.score);
+  const limit = options?.limit ?? 3;
+  const topScore = raw[0]?.score ?? 1;
+  const floorScore = raw[Math.min(raw.length - 1, 14)]?.score ?? 0;
+  const span = Math.max(0.15, topScore - floorScore);
+
+  const picked: KeySuggestion[] = [];
+  const usedLabels = new Set<string>();
+
+  for (const cand of raw) {
+    if (picked.length >= limit) break;
+    const label = MODE_SHORT_LABEL[cand.scale](cand.key);
+    if (usedLabels.has(label)) continue;
+    usedLabels.add(label);
+
+    const conf = Math.max(0.2, Math.min(0.99, (cand.score - floorScore) / span));
+    const pips: 1 | 2 | 3 | 4 =
+      picked.length === 0 ? 4 :
+      conf >= 0.78 ? 3 :
+      conf >= 0.52 ? 2 : 1;
+
+    const isMinorMode = cand.scale === 'minor' || cand.scale === 'dorian' || cand.scale === 'phrygian';
+    picked.push({
+      key: cand.key,
+      scale: cand.scale,
+      shortLabel: label,
+      tonicChord: isMinorMode ? `${cand.key}m` : cand.key,
+      confidence: Number(conf.toFixed(2)),
+      pips
+    });
+  }
+
+  return picked;
+}
+
+/**
+ * Estima el top-3 de tonalidades sugeridas desde notas del Piano Roll (ponderadas por duración,
+ * tiempo fuerte, velocity, nota más grave y cierre de frase).
+ */
+export function detectWeightedKeysFromNotes(notes: MelodyNote[], limit = 3): KeySuggestion[] {
+  const active = (notes || []).filter((n) => !n.muted);
+  if (active.length === 0) return [];
+
+  const chroma = new Array<number>(12).fill(0);
+  const sorted = [...active].sort((a, b) => a.startBeat - b.startBeat);
+
+  let lowestMidi = Infinity;
+  let lowestPc: number | null = null;
+
+  for (const n of sorted) {
+    const pc = ((n.midi % 12) + 12) % 12;
+    const dur = Math.max(0.125, n.durationBeats);
+    const beatFrac = Math.abs(n.startBeat - Math.round(n.startBeat));
+    const metricBoost = beatFrac < 0.08 ? 1.35 : 1.0;
+    const vel = typeof n.velocity === 'number' ? Math.max(0.25, Math.min(1, n.velocity)) : 0.8;
+    // Notas graves llevan más peso armónico
+    const registerBoost = n.midi < 55 ? 1.3 : 1.0;
+    chroma[pc] += dur * metricBoost * vel * registerBoost;
+
+    if (n.midi < lowestMidi) {
+      lowestMidi = n.midi;
+      lowestPc = pc;
+    }
+  }
+
+  const firstNote = sorted[0];
+  const lastNote = sorted[sorted.length - 1];
+  const anchorPc = lowestMidi < 56 && lowestPc !== null ? lowestPc : ((firstNote.midi % 12) + 12) % 12;
+  const finalPc = ((lastNote.midi % 12) + 12) % 12;
+
+  return detectWeightedKeysFromChroma(chroma, { anchorPc, finalPc, limit });
+}
+
+// ============================================================================
+// 9. ARMONIZADOR VITERBI COMPÁS A COMPÁS (PARA AUDIO Y MELODÍAS)
+// ============================================================================
+
+function scoreChromaWindowMatch(chord: string, win: HarmonicChromaWindow): number {
+  if (!win || win.totalWeight <= 1e-5) return 0;
+  const prof = getChordProfile(chord);
+  if (!prof) return -0.5;
+
+  let hit = 0;
+  let clash = 0;
+  let color = 0;
+
+  for (let pc = 0; pc < 12; pc++) {
+    const w = (win.pitchWeights[pc] || 0) / win.totalWeight;
+    if (w <= 0.001) continue;
+
+    if (prof.pcSet.has(pc)) {
+      // Bonificar tónica y tercera del acorde
+      const isRoot = pc === prof.rootPc;
+      hit += w * (isRoot ? 1.15 : 1.0);
+    } else {
+      let minDist = 12;
+      for (const cpc of prof.pcs) {
+        const d = circularSemitoneDist(pc, cpc);
+        if (d < minDist) minDist = d;
+      }
+      if (minDist === 1) clash += w;
+      else if (minDist === 2) color += w;
+    }
+  }
+
+  let bassBonus = 0;
+  if (win.bassPc !== undefined) {
+    if (prof.bassPc === win.bassPc) bassBonus = 0.24;
+    else if (prof.pcSet.has(win.bassPc)) bassBonus = 0.09;
+  }
+
+  return hit * 0.92 + color * 0.16 - clash * 0.78 + bassBonus;
+}
+
+/**
+ * Resuelve la secuencia óptima de acordes para una serie de ventanas cromáticas (de audio o melodía)
+ * usando programación dinámica Viterbi (coherencia armónica global + ajuste real al contenido).
+ */
+export function harmonizeTimelineWindows(input: HarmonizeWindowsInput): BridgeOption | null {
+  const { windows, key, scale, temperature, seed = 0 } = input;
+  if (!windows || windows.length === 0) return null;
+
+  const temp = Math.max(0, Math.min(1, temperature));
+  const candidates = buildBridgeCandidatePool(null, null, key, scale, temp);
+  if (candidates.length === 0) return null;
+
+  const T = windows.length;
+  const C = candidates.length;
+  const jitterScale = seed > 0 ? 0.22 : 0;
+
+  // Matriz Viterbi: dp[t][c] = mejor puntuación acumulada terminando en candidato c en paso t
+  const dp: Float64Array[] = Array.from({ length: T }, () => new Float64Array(C).fill(-1e9));
+  const back: Int16Array[] = Array.from({ length: T }, () => new Int16Array(C).fill(-1));
+
+  // Paso t = 0
+  for (let c = 0; c < C; c++) {
+    const chord = candidates[c];
+    const match = scoreChromaWindowMatch(chord, windows[0]);
+    const tempFit = scoreTemperatureFit(chord, key, scale, temp);
+    const rom = normalizeRomanForTable(getChordRomanDegree(chord.split('/')[0], key, scale));
+    const openBonus = rom === 'I' || rom === 'i' ? 0.20 : rom === 'vi' || rom === 'VI' || rom === 'IV' || rom === 'iv' ? 0.10 : 0;
+    const jitter = jitterScale > 0 ? (seededNoise(seed, `h0:${chord}`) - 0.5) * jitterScale : 0;
+    dp[0][c] = match * 1.15 + tempFit * 0.34 + openBonus + jitter;
+  }
+
+  // Transiciones t = 1..T-1
+  for (let t = 1; t < T; t++) {
+    const win = windows[t];
+    const isPhraseEnd = (t + 1) % 4 === 0 || t === T - 1;
+
+    for (let c = 0; c < C; c++) {
+      const chord = candidates[c];
+      const match = scoreChromaWindowMatch(chord, win);
+      const tempFit = scoreTemperatureFit(chord, key, scale, temp);
+      const rom = normalizeRomanForTable(getChordRomanDegree(chord.split('/')[0], key, scale));
+
+      let phraseBonus = 0;
+      if (isPhraseEnd && (rom === 'V' || rom === 'V7' || rom === 'I' || rom === 'i' || rom === 'IV' || rom === 'bVII')) {
+        phraseBonus = 0.08;
+      }
+      const jitter = jitterScale > 0 ? (seededNoise(seed, `h${t}:${chord}`) - 0.5) * jitterScale : 0;
+      const emission = match * 1.15 + tempFit * 0.32 + phraseBonus + jitter;
+
+      let bestVal = -1e9;
+      let bestPrev = 0;
+
+      for (let p = 0; p < C; p++) {
+        const prevChord = candidates[p];
+        let trans = scoreDirectTransition(prevChord, chord, key, scale, temp) * 0.55;
+        // Permitir pedal ocasional si la melodía lo pide, pero desalentar estancamiento total
+        if (prevChord === chord) {
+          trans = win.totalWeight > 0 ? -0.14 : -0.35;
+        }
+        const total = dp[t - 1][p] + trans + emission;
+        if (total > bestVal) {
+          bestVal = total;
+          bestPrev = p;
+        }
+      }
+
+      dp[t][c] = bestVal;
+      back[t][c] = bestPrev;
+    }
+  }
+
+  // Backtracking
+  let bestLast = 0;
+  let bestFinal = -1e9;
+  for (let c = 0; c < C; c++) {
+    if (dp[T - 1][c] > bestFinal) {
+      bestFinal = dp[T - 1][c];
+      bestLast = c;
+    }
+  }
+
+  const chosenIndices = new Array<number>(T);
+  chosenIndices[T - 1] = bestLast;
+  for (let t = T - 1; t >= 1; t--) {
+    chosenIndices[t - 1] = back[t][chosenIndices[t]];
+  }
+
+  const chordSteps: BridgeChordStep[] = chosenIndices.map((ci, idx) => {
+    const chord = candidates[ci];
+    return {
+      chord,
+      durationBeats: windows[idx].durationBeats,
+      role: classifyHarmonicRole(chord, key, scale),
+      tension: computeChordTension(chord, key, scale)
+    };
+  });
+
+  const tensionCurve = chordSteps.map((cs) => cs.tension);
+  const accentRole =
+    chordSteps.find((c) => c.role === 'spicy')?.role ||
+    chordSteps.find((c) => c.role === 'tension')?.role ||
+    chordSteps[0]?.role ||
+    'subdominante';
+
+  return {
+    id: `harm-${seed}-${chordSteps.map((c) => c.chord).join('_')}`,
+    chords: chordSteps,
+    tensionCurve: tensionCurve.length >= 2 ? tensionCurve : [tensionCurve[0] ?? 0.3, tensionCurve[0] ?? 0.3],
+    accentRole,
+    score: Number((bestFinal / Math.max(1, T)).toFixed(3))
+  };
+}
+
+/**
+ * Armoniza directamente una lista de notas del Piano Roll (toda la pista o la selección activa).
+ */
+export function harmonizeMelodyNotes(input: HarmonizeMelodyInput): {
+  startBeat: number;
+  option: BridgeOption | null;
+} {
+  const { notes, beatsPerMeasure, chordsPerMeasure = 1, key, scale, temperature, seed = 0 } = input;
+  const active = (notes || []).filter((n) => !n.muted);
+  if (active.length === 0) return { startBeat: 0, option: null };
+
+  const stepBeats = Math.max(1, beatsPerMeasure / chordsPerMeasure);
+  const minBeat = Math.min(...active.map((n) => n.startBeat));
+  const maxBeat = Math.max(...active.map((n) => n.startBeat + Math.max(0.125, n.durationBeats)));
+
+  const startAligned = Math.floor(minBeat / beatsPerMeasure) * beatsPerMeasure;
+  const endAligned = Math.max(startAligned + stepBeats, Math.ceil(maxBeat / stepBeats) * stepBeats);
+  // Tope razonable de 32 ventanas por armonización interactiva (<4ms)
+  const maxWindows = Math.min(32, Math.max(1, Math.round((endAligned - startAligned) / stepBeats)));
+
+  const windows: HarmonicChromaWindow[] = [];
+  for (let i = 0; i < maxWindows; i++) {
+    const wStart = startAligned + i * stepBeats;
+    const wEnd = wStart + stepBeats;
+    const weights = new Array<number>(12).fill(0);
+    let totalWeight = 0;
+    let lowestMidi = Infinity;
+    let bassPc: number | undefined;
+
+    for (const n of active) {
+      const nStart = n.startBeat;
+      const nEnd = nStart + Math.max(0.05, n.durationBeats);
+      if (nEnd <= wStart || nStart >= wEnd) continue;
+      const overlap = Math.min(nEnd, wEnd) - Math.max(nStart, wStart);
+      if (overlap <= 0) continue;
+
+      const beatFrac = Math.abs(nStart - Math.round(nStart));
+      const metricBoost = beatFrac < 0.08 ? 1.35 : 1.0;
+      const vel = typeof n.velocity === 'number' ? Math.max(0.2, Math.min(1, n.velocity)) : 0.8;
+      const pc = ((n.midi % 12) + 12) % 12;
+      const w = overlap * metricBoost * vel;
+      weights[pc] += w;
+      totalWeight += w;
+
+      if (n.midi < lowestMidi) {
+        lowestMidi = n.midi;
+        bassPc = pc;
+      }
+    }
+
+    windows.push({
+      startBeat: wStart,
+      durationBeats: stepBeats,
+      pitchWeights: weights,
+      totalWeight,
+      ...(lowestMidi < 58 && bassPc !== undefined ? { bassPc } : {})
+    });
+  }
+
+  const option = harmonizeTimelineWindows({
+    windows,
+    key,
+    scale,
+    temperature,
+    seed
+  });
+
+  return { startBeat: startAligned, option };
+}
+
+// ============================================================================
+// 10. GENERADOR DE SECCIÓN B / CONTRASTE (4 COMPASES DESDE LA PROGRESIÓN A)
+// ============================================================================
+
+/**
+ * Genera 4 propuestas de Sección B (Coro / Puente contrastante de 4 compases)
+ * analizando la progresión actual para contrastar inicio, elevar energía y preparar el regreso.
+ */
+export function generateSectionB(input: SectionBInput): BridgeOption[] {
+  const { chordBlocks, beatsPerMeasure, key, scale, temperature, seed = 0 } = input;
+  const temp = Math.max(0, Math.min(1, temperature));
+  const sorted = [...(chordBlocks || [])].sort((a, b) => a.startBeat - b.startBeat);
+
+  const firstAChord = sorted[0]?.chord || null;
+  const lastAChord = sorted[sorted.length - 1]?.chord || null;
+  const firstARoot = firstAChord ? getChordProfile(firstAChord)?.rootPc : -1;
+  const diatonic = getDiatonicChords(key, scale);
+  const isMaj = isMajorFamilyScale(scale);
+
+  // 4 arquetipos contrastantes de apertura para la Sección B:
+  // (ej. si A empieza en I, B abre en IV, vi, ii o bVI/bVII para crear sensación real de Coro/Puente)
+  const liftAnchors: string[] = isMaj
+    ? [
+        diatonic[3], // IV (Coro luminoso / lift)
+        diatonic[5], // vi (Puente emotivo / relativo)
+        diatonic[1], // ii (Pre-coro ascendente)
+        temp >= 0.35 ? getModalBorrowChords(key, scale)[0]?.chord || diatonic[2] : diatonic[2] // bVI o iii
+      ]
+    : [
+        diatonic[5], // VI (Coro épico en menor)
+        diatonic[3], // iv (Puente profundo)
+        diatonic[2], // III (Apertura relativa mayor)
+        diatonic[6]  // VII (Empuje modal)
+      ];
+
+  const pool = buildBridgeCandidatePool(lastAChord, firstAChord, key, scale, temp);
+  const results: BridgeOption[] = [];
+  const usedSigs = new Set<string>();
+
+  for (let archIdx = 0; archIdx < liftAnchors.length; archIdx++) {
+    let opener = liftAnchors[archIdx];
+    if (!opener) continue;
+
+    // Si la Sección A ya empezaba en este mismo acorde, desplazar al siguiente grado contrastante
+    const openerProf = getChordProfile(opener);
+    if (openerProf && openerProf.rootPc === firstARoot) {
+      opener = diatonic[(archIdx + 3) % diatonic.length] || opener;
+    }
+
+    // Colorear apertura según temperatura
+    const parsedOpener = parseChord(opener);
+    if (parsedOpener && temp >= 0.42 && !opener.includes('7')) {
+      if (parsedOpener.quality === 'major') opener = `${parsedOpener.root}maj7`;
+      else if (parsedOpener.quality === 'minor') opener = `${parsedOpener.root}m7`;
+    }
+
+    // Resolver los 3 compases restantes llevando energía hacia un turnaround que vuelva a firstAChord!
+    const tailBridges = solveChordBridges({
+      leftChord: opener,
+      rightChord: firstAChord,
+      startBeat: input.startBeat + beatsPerMeasure,
+      durationBeats: beatsPerMeasure * 3,
+      steps: 2,
+      key,
+      scale,
+      temperature: Math.min(1, temp + 0.08),
+      seed: seed * 11 + archIdx + 1
+    });
+
+    // Construir 4 compases completos: [opener] + [bar2, bar3] + [turnaround hacia A]
+    const middleTwo = tailBridges[0]?.chords.map((c) => c.chord) || [diatonic[4], diatonic[5]];
+    const bar2 = middleTwo[0] || diatonic[4];
+    const bar3 = middleTwo[1] || diatonic[3];
+
+    // Turnaround compás 4: buscar el mejor acorde de tensión hacia firstAChord (distinto a bar3)
+    const turnaroundCandidates = pool.filter((c) => c !== bar3 && c !== firstAChord);
+    turnaroundCandidates.sort((a, b) => {
+      const sa =
+        scoreDirectTransition(bar3, a, key, scale, temp) * 0.45 +
+        (firstAChord ? scoreDirectTransition(a, firstAChord, key, scale, temp) * 0.55 : computeChordTension(a, key, scale) * 0.55) +
+        (seededNoise(seed + archIdx * 13, `turn:${a}`) - 0.5) * 0.14;
+      const sb =
+        scoreDirectTransition(bar3, b, key, scale, temp) * 0.45 +
+        (firstAChord ? scoreDirectTransition(b, firstAChord, key, scale, temp) * 0.55 : computeChordTension(b, key, scale) * 0.55) +
+        (seededNoise(seed + archIdx * 13, `turn:${b}`) - 0.5) * 0.14;
+      return sb - sa;
+    });
+    const bar4 = turnaroundCandidates[0] || (isMaj ? `${mod12ToNote((noteToMod12(key) + 7) % 12)}7` : diatonic[4]);
+
+    const seq = [opener, bar2, bar3, bar4];
+    const sig = seq.join('|');
+    if (usedSigs.has(sig)) continue;
+    usedSigs.add(sig);
+
+    const chordSteps: BridgeChordStep[] = seq.map((c) => ({
+      chord: c,
+      durationBeats: beatsPerMeasure,
+      role: classifyHarmonicRole(c, key, scale),
+      tension: computeChordTension(c, key, scale)
+    }));
+
+    const startT = lastAChord ? computeChordTension(lastAChord, key, scale) : 0.2;
+    const endT = firstAChord ? computeChordTension(firstAChord, key, scale) : 0.2;
+    const tensionCurve = [startT, ...chordSteps.map((s) => s.tension), endT];
+
+    const accentRole =
+      chordSteps.find((c) => c.role === 'spicy')?.role ||
+      chordSteps.find((c) => c.role === 'tension')?.role ||
+      chordSteps[0].role;
+
+    results.push({
+      id: `secB-${seed}-${archIdx}-${seq.join('_')}`,
+      chords: chordSteps,
+      tensionCurve,
+      accentRole,
+      score: Number((0.88 - archIdx * 0.04).toFixed(3))
+    });
+  }
+
+  return results;
 }

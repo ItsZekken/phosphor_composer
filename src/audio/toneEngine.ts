@@ -406,6 +406,7 @@ class ToneEngine {
     let prevIsPlaying = initialState.isPlaying;
     let prevChannels = initialState.channels;
     let prevDrumChannels = initialState.drumChannels;
+    let prevDrumSampleSig = (initialState.drumChannels || []).map((c) => `${c.id}:${c.sampleUrl}`).join('|');
     let prevPatternChain = initialState.patternChain;
     let prevDrumLaneMuted = initialState.drumLaneMuted;
     let prevIsPatternRepeatOn = initialState.isPatternRepeatOn;
@@ -467,7 +468,11 @@ class ToneEngine {
       // 3. Batería: Canales, Pasos y Cadena
       if (state.drumChannels !== prevDrumChannels) {
         prevDrumChannels = state.drumChannels;
-        this.drumManager.preloadChannels(state.drumChannels);
+        const nextDrumSampleSig = (state.drumChannels || []).map((c) => `${c.id}:${c.sampleUrl}`).join('|');
+        if (nextDrumSampleSig !== prevDrumSampleSig) {
+          prevDrumSampleSig = nextDrumSampleSig;
+          this.drumManager.preloadChannels(state.drumChannels);
+        }
         musicalContentChanged = true;
       }
       if (state.patternChain !== prevPatternChain) {

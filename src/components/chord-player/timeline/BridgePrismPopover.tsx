@@ -84,18 +84,23 @@ export const BridgePrismPopover: React.FC<BridgePrismPopoverProps> = ({
   onCommitBridge,
   onClose
 }) => {
-  const { key, scale, harmonicTemperature, tracks, channels } = useSongStore(
+  const { key, scale, harmonicTemperature, tracks, channels, chordBlocks, timeSignature } = useSongStore(
     useShallow((s) => ({
       key: s.key,
       scale: s.scale,
       harmonicTemperature: s.harmonicTemperature,
       tracks: s.tracks,
-      channels: s.channels
+      channels: s.channels,
+      chordBlocks: s.chordBlocks,
+      timeSignature: s.timeSignature || '4/4'
     }))
   );
 
+  const beatsPerMeasure = timeSignature === '3/4' ? 3 : timeSignature === '6/8' ? 6 : 4;
+  const canGenerateSectionB = gap.kind === 'tail' && chordBlocks.length >= 2;
   const defaultSteps: 1 | 2 | 4 = gap.durationBeats <= 2.5 ? 1 : gap.durationBeats <= 6 ? 2 : 4;
   const [steps, setSteps] = useState<1 | 2 | 4>(defaultSteps);
+  const [isSectionBMode, setIsSectionBMode] = useState(false);
   const [seed, setSeed] = useState(0);
   const [options, setOptions] = useState<BridgeOption[]>([]);
   const [auditionState, setAuditionState] = useState<{ optionId: string; stepIndex: number } | null>(null);
@@ -112,11 +117,24 @@ export const BridgePrismPopover: React.FC<BridgePrismPopoverProps> = ({
     setAuditionState(null);
   }, []);
 
-  // Resolver puentes de forma lazy (chunk separado)
+  // Resolver puentes o Sección B de forma lazy (chunk separado)
   useEffect(() => {
     let cancelled = false;
     loadHarmonyEngine().then((engine) => {
       if (cancelled) return;
+      if (isSectionBMode && canGenerateSectionB) {
+        const secB = engine.generateSectionB({
+          chordBlocks,
+          startBeat: gap.startBeat,
+          beatsPerMeasure,
+          key,
+          scale,
+          temperature: harmonicTemperature,
+          seed
+        });
+        setOptions(secB);
+        return;
+      }
       const solved = engine.solveChordBridges({
         leftChord: gap.leftChord,
         rightChord: gap.rightChord,
@@ -135,7 +153,7 @@ export const BridgePrismPopover: React.FC<BridgePrismPopoverProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [gap, steps, seed, key, scale, harmonicTemperature, tracks, channels]);
+  }, [gap, steps, isSectionBMode, canGenerateSectionB, chordBlocks, beatsPerMeasure, seed, key, scale, harmonicTemperature, tracks, channels]);
 
   // Limpiar pre-escucha al desmontar + cerrar con Esc o clic fuera
   useEffect(() => {
@@ -239,8 +257,11 @@ export const BridgePrismPopover: React.FC<BridgePrismPopoverProps> = ({
               <button
                 key={cnt}
                 type="button"
-                className={`bridge-step-btn ${steps === cnt ? 'active' : ''}`}
-                onClick={() => setSteps(cnt)}
+                className={`bridge-step-btn ${!isSectionBMode && steps === cnt ? 'active' : ''}`}
+                onClick={() => {
+                  setIsSectionBMode(false);
+                  setSteps(cnt);
+                }}
                 disabled={cnt === 4 && gap.durationBeats < 2}
               >
                 {Array.from({ length: cnt }).map((_, i) => (
@@ -248,6 +269,16 @@ export const BridgePrismPopover: React.FC<BridgePrismPopoverProps> = ({
                 ))}
               </button>
             ))}
+            {canGenerateSectionB && (
+              <button
+                type="button"
+                className={`bridge-step-btn section-b-btn ${isSectionBMode ? 'active' : ''}`}
+                onClick={() => setIsSectionBMode((prev) => !prev)}
+                aria-label="Sección B contrastante"
+              >
+                B
+              </button>
+            )}
           </div>
 
           <button

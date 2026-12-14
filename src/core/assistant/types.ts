@@ -3,7 +3,7 @@
  * Tipos ligeros compartidos (solo TypeScript, 0 bytes en runtime) para los motores creativos lazy.
  */
 
-import type { ChordBlock, ChordSuggestion, NoteClass, ScaleType, PianoRollTrack, ChannelConfig, DrumChannel, DrumStep, TimeSignature } from '../../utils/typeDefinitions';
+import type { ChordBlock, ChordSuggestion, NoteClass, ScaleType, PianoRollTrack, ChannelConfig, DrumChannel, DrumStep, TimeSignature, MelodyNote } from '../../utils/typeDefinitions';
 
 export type HarmonicRole = 'reposo' | 'subdominante' | 'tension' | 'spicy' | 'exotic';
 
@@ -168,4 +168,84 @@ export interface PulseArrangementResult {
     laneIndex: number;
   }>;
   recommendedSwing: number;
+}
+
+// --- Fase 2: Oído Prisma, Armonizador de Melodía y Sección B ---
+
+export interface KeySuggestion {
+  key: NoteClass;
+  scale: ScaleType;
+  /** Etiqueta compacta visual: ej. "C", "Am", "D dor", "F lyd" */
+  shortLabel: string;
+  /** Acorde tónico para pre-escucha al hacer hover */
+  tonicChord: string;
+  confidence: number; // 0..1
+  /** Puntos visuales de afinidad (1..4) */
+  pips: 1 | 2 | 3 | 4;
+}
+
+export interface HarmonicChromaWindow {
+  startBeat: number;
+  durationBeats: number;
+  /** Vector de 12 clases de pitch (C..B) con pesos >= 0 */
+  pitchWeights: number[];
+  totalWeight: number;
+  /** Clase de pitch más grave/fuerte opcional (0..11) */
+  bassPc?: number;
+}
+
+export interface HarmonizeWindowsInput {
+  windows: HarmonicChromaWindow[];
+  key: NoteClass;
+  scale: ScaleType;
+  temperature: number; // 0..1
+  seed?: number;
+}
+
+export interface HarmonizeMelodyInput {
+  notes: MelodyNote[];
+  beatsPerMeasure: number;
+  chordsPerMeasure?: 1 | 2;
+  key: NoteClass;
+  scale: ScaleType;
+  temperature: number;
+  seed?: number;
+}
+
+export interface SectionBInput {
+  chordBlocks: ChordBlock[];
+  startBeat: number;
+  beatsPerMeasure: number;
+  key: NoteClass;
+  scale: ScaleType;
+  temperature: number;
+  seed?: number;
+}
+
+export interface AudioPrismAnalysis {
+  /** Top 3 tonalidades sugeridas con afinidad */
+  keys: KeySuggestion[];
+  /** Cromagrama global normalizado (12 bins C..B) */
+  globalChroma: number[];
+  /** Ventanas por compás listas para armonización Viterbi instantánea */
+  barWindows: HarmonicChromaWindow[];
+  /** Compás de inicio del clip en el timeline */
+  clipStartBeat: number;
+  /** Duración efectiva del clip en beats */
+  clipDurationBeats: number;
+}
+
+export interface ExtractedAudioNote {
+  midi: number;
+  note: string;
+  startBeat: number;
+  durationBeats: number;
+  velocity: number;
+}
+
+export interface AudioToDrumsResult {
+  kickSteps: DrumStep[];
+  snareSteps: DrumStep[];
+  hatSteps: DrumStep[];
+  patternLength: number;
 }
