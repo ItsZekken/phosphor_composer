@@ -21,10 +21,12 @@ import {
   Sparkles,
   ArrowUpDown,
   ArrowLeftRight,
-  RotateCcw
+  RotateCcw,
+  Triangle
 } from 'lucide-react';
 import { ContextMenuContainer } from '../ui/ContextMenuContainer';
 import { ScaleFinderSection } from './ScaleFinderSection';
+import { MelodyHarmonizePopover } from './MelodyHarmonizePopover';
 import { ChannelQuickControl } from '../ui/ChannelQuickControl';
 import { useGridZoom } from '../../hooks/useGridZoom';
 import { SharedTimelineRuler } from '../shared/SharedTimelineRuler';
@@ -137,6 +139,7 @@ export const PianoRollView: React.FC = () => {
   // UX de Selección
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
   const [isScaleFinderOpen, setIsScaleFinderOpen] = useState(false);
+  const [prismAnchorRect, setPrismAnchorRect] = useState<DOMRect | null>(null);
   const [confirmModalConfig, setConfirmModalConfig] = useState<{ isOpen: boolean; trackId: string; trackName: string; type: 'track' | 'clear' }>({ isOpen: false, trackId: '', trackName: '', type: 'track' });
 
   // Zoom y dimensiones
@@ -699,6 +702,24 @@ export const PianoRollView: React.FC = () => {
         }
         right={
           <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+            {/* Oído Prisma: Tonalidad ponderada + Armonizar melodía */}
+            <button
+              type="button"
+              className={`physical-btn prism-trigger-btn ${prismAnchorRect ? 'active' : ''}`}
+              disabled={melodyNotes.length === 0}
+              onClick={(e) => {
+                if (prismAnchorRect) {
+                  setPrismAnchorRect(null);
+                } else {
+                  setIsTransformsOpen(false);
+                  setPrismAnchorRect(e.currentTarget.getBoundingClientRect());
+                }
+              }}
+              aria-label="Armonizar melodía"
+            >
+              <Triangle size={12} />
+            </button>
+
             {/* Transformaciones Musicales (Strum / Humanize / Chop) */}
             <button
               type="button"
@@ -739,6 +760,17 @@ export const PianoRollView: React.FC = () => {
           </div>
         }
       />
+
+      {/* Popover flotante de Armonización de Melodía (Prisma) */}
+      {prismAnchorRect && (
+        <MelodyHarmonizePopover
+          anchorRect={prismAnchorRect}
+          melodyNotes={melodyNotes}
+          selectedNoteIds={selectedNoteIds}
+          beatsPerMeasure={beatsPerMeasure}
+          onClose={() => setPrismAnchorRect(null)}
+        />
+      )}
 
       {/* Popover flotante de Transformadores Musicales */}
       <PianoRollTransformsPopover

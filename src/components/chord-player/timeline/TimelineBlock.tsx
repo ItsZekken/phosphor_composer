@@ -1,4 +1,5 @@
 import React from 'react';
+import { Orbit } from 'lucide-react';
 import type { ChordBlock, NoteClass, ScaleType } from '../../../utils/typeDefinitions';
 import { isChordInScale, getChordRomanDegree } from '../../../core/music';
 import { getChordRole } from '../chordRoleUtils';
@@ -18,6 +19,7 @@ interface TimelineBlockProps {
   onMouseLeave?: () => void;
   onContextMenu: (e: React.MouseEvent, block: ChordBlock) => void;
   onDoubleClick?: (e: React.MouseEvent, block: ChordBlock) => void;
+  onOpenOrbit?: (block: ChordBlock, anchorRect: DOMRect) => void;
 }
 
 export const TimelineBlock: React.FC<TimelineBlockProps> = React.memo(({
@@ -34,7 +36,8 @@ export const TimelineBlock: React.FC<TimelineBlockProps> = React.memo(({
   onMouseMove,
   onMouseLeave,
   onContextMenu,
-  onDoubleClick
+  onDoubleClick,
+  onOpenOrbit
 }) => {
   const left = startBeat * beatWidth;
   const width = durationBeats * beatWidth;
@@ -131,6 +134,25 @@ export const TimelineBlock: React.FC<TimelineBlockProps> = React.memo(({
           </span>
         )}
       </div>
+
+      {/* Botón orbital discreto para sustituciones contextuales (sin texto) */}
+      {isSelected && !isMicro && !isDragging && !isSliceToolActive && onOpenOrbit && (
+        <button
+          type="button"
+          className="block-orbit-trigger"
+          aria-label="Sustituciones armónicas"
+          onMouseDown={(e) => {
+            e.stopPropagation();
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            const blockEl = e.currentTarget.closest('.chord-block');
+            onOpenOrbit(block, (blockEl || e.currentTarget).getBoundingClientRect());
+          }}
+        >
+          <Orbit size={11} />
+        </button>
+      )}
 
       {/* Barrita de color del rol armónico en la base */}
       <div 

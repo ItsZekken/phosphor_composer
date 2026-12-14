@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useSongStore } from '../../store/songStore';
 import { useShallow } from 'zustand/react/shallow';
-import { X, Music, Settings, Tv, RefreshCw, Keyboard } from 'lucide-react';
+import { X, Music, Settings, Tv, Keyboard } from 'lucide-react';
 import { CustomSelect, type SelectGroup } from './CustomSelect';
 
 const TIME_SIG_OPTIONS = [
@@ -43,8 +43,6 @@ export const SettingsPanel = () => {
     setKeyboardMelodyEnabled,
     isKeyboardChromatic,
     setKeyboardChromatic,
-    isAutoSuggestions,
-    setAutoSuggestions,
     chordOctaveShift,
     setChordOctaveShift,
     swing,
@@ -67,8 +65,6 @@ export const SettingsPanel = () => {
       setKeyboardMelodyEnabled: state.setKeyboardMelodyEnabled,
       isKeyboardChromatic: state.isKeyboardChromatic,
       setKeyboardChromatic: state.setKeyboardChromatic,
-      isAutoSuggestions: state.isAutoSuggestions,
-      setAutoSuggestions: state.setAutoSuggestions,
       chordOctaveShift: state.chordOctaveShift,
       setChordOctaveShift: state.setChordOctaveShift,
       swing: state.swing,
@@ -175,36 +171,7 @@ export const SettingsPanel = () => {
           )}
         </div>
 
-        {/* SECCIÓN 3: SUGERENCIAS ARMÓNICAS */}
-        <div className="settings-section">
-          <div className="settings-section-title">
-            <Music size={12} style={{ marginRight: '4px', verticalAlign: 'middle', display: 'inline' }} />
-            Sugerencias Armónicas
-          </div>
-          <div className="switch-container">
-            <span className="settings-label">Sugerencias automáticas</span>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={isAutoSuggestions}
-                onChange={(e) => setAutoSuggestions(e.target.checked)}
-              />
-              <span className="slider-toggle" />
-            </label>
-          </div>
-          <div className="settings-row" style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', lineHeight: '1.35', display: 'block', padding: '2px 4px', marginTop: '4px' }}>
-            {isAutoSuggestions ? (
-              <span>Las sugerencias se actualizan automáticamente al editar acordes.</span>
-            ) : (
-              <span>
-                Las sugerencias son <strong>manuales</strong>: usa el botón{' '}
-                <RefreshCw size={11} style={{ display: 'inline', verticalAlign: '-2px' }} /> en la paleta de acordes.
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* SECCIÓN 4: COMPÁS & RITMO */}
+        {/* SECCIÓN 3: COMPÁS & RITMO */}
         <div className="settings-section">
           <div className="settings-section-title">
             <Music size={12} style={{ marginRight: '4px', verticalAlign: 'middle', display: 'inline' }} />

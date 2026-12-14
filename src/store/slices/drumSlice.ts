@@ -89,6 +89,7 @@ export const initialDrumState: DrumState = {
   drumTimelineViewport: { scrollLeft: 0, zoomLevel: 1.0 },
   isPatternRepeatOn: true,
   currentChainItemId: null,
+  lockedDrumChannelIds: [],
 };
 
 export const createDrumSlice: SliceCreator<DrumState & DrumActions> = (set, get) => ({
@@ -861,5 +862,106 @@ export const createDrumSlice: SliceCreator<DrumState & DrumActions> = (set, get)
     const [moved] = nextChain.splice(fromIndex, 1);
     nextChain.splice(toIndex, 0, moved);
     return { patternChain: nextChain };
+  }),
+
+  toggleLockDrumChannel: (channelId) => set((state) => {
+    const exists = state.lockedDrumChannelIds.includes(channelId);
+    return {
+      lockedDrumChannelIds: exists
+        ? state.lockedDrumChannelIds.filter((id) => id !== channelId)
+        : [...state.lockedDrumChannelIds, channelId]
+    };
+  }),
+
+  applyGeneratedDrumPattern: (patternIndex, channelSteps, options) => set((state) => {
+    if (patternIndex < 0) return state;
+    const nextChannels = state.drumChannels.map((ch) => {
+      const generated = channelSteps[ch.id];
+      if (!generated) return ch;
+      const nextPatterns = [...ch.patterns];
+      while (nextPatterns.length <= patternIndex) {
+        nextPatterns.push(Array.from({ length: generated.length }, () => ({ isActive: false, velocity: 0.8 })));
+      }
+      nextPatterns[patternIndex] = generated.map((s) => ({ ...s }));
+      return { ...ch, patterns: nextPatterns };
+    });
+
+    const nextLengths = [...(state.patternLengths || [])];
+    const firstGen = Object.values(channelSteps)[0];
+    if (firstGen) {
+      while (nextLengths.length <= patternIndex) nextLengths.push(16);
+      nextLengths[patternIndex] = firstGen.length;
+    }
+
+    return {
+      drumChannels: nextChannels,
+      patternLengths: nextLengths,
+      ...(options?.swing !== undefined ? { swing: options.swing } : {})
+    };
+  }),
+
+  applyGeneratedDrumArrangement: ({ patterns, chainClips, patternLength, swing }) => set((state) => {
+    if (!patterns || patterns.length === 0) return state;
+    const maxPatternIdx = patterns.reduce((m, p) => Math.max(m, p.patternIndex), 0);
+    const defaultLen = patternLength || state.patternLengths[state.currentDrumPatternEdit] || 16;
+
+    const nextLengths = [...(state.patternLengths || [])];
+    while (nextLengths.length <= maxPatternIdx) nextLengths.push(defaultLen);
+
+    const nextNames = [...(state.drumPatternNames || [])];
+    while (nextNames.length <= maxPatternIdx) nextNames.push('');
+
+    for (const p of patterns) {
+      const firstSteps = Object.values(p.channelSteps)[0];
+      if (firstSteps) nextLengths[p.patternIndex] = firstSteps.length;
+      if (p.name) nextNames[p.patternIndex] = p.name;
+    }
+
+    const nextChannels = state.drumChannels.map((ch) => {
+      const nextPatterns = [...ch.patterns];
+      while (nextPatterns.length <= maxPatternIdx) {
+        nextPatterns.push(Array.from({ length: defaultLen }, () => ({ isActive: false, velocity: 0.8 })));
+      }
+      for (const p of patterns) {
+        const gen = p.channelSteps[ch.id];
+        if (gen) {
+          nextPatterns[p.patternIndex] = gen.map((s) => ({ ...s }));
+        } else {
+          // Si el canal estaba bloqueado, copiar el patrón base actual en las variaciones para mantener cohesión
+          const lockedSource = ch.patterns[patterns[0].patternIndex];
+          if (lockedSource && p.patternIndex !== patterns[0].patternIndex) {
+            nextPatterns[p.patternIndex] = lockedSource.map((s) => ({ ...s }));
+          }
+        }
+      }
+      return { ...ch, patterns: nextPatterns };
+    });
+
+    const otherLanes = normalizePatternChainItems(state.patternChain).filter(
+      (c) => (c.laneIndex ?? 0) !== 0
+    );
+    const createdClips: PatternChainItem[] = chainClips.map((c) => ({
+      id: generateId('chain'),
+      type: 'pattern',
+      patternIndex: c.patternIndex,
+      startMeasure: c.startMeasure,
+      durationMeasures: c.durationMeasures,
+      repeatCount: c.durationMeasures,
+      ...(c.laneIndex && c.laneIndex > 0 ? { laneIndex: c.laneIndex } : {})
+    }));
+    const nextChain = [...otherLanes, ...createdClips].sort((a, b) => (a.startMeasure ?? 0) - (b.startMeasure ?? 0));
+
+    return {
+      drumChannels: nextChannels,
+      patternLengths: nextLengths,
+      drumPatternNames: nextNames,
+      patternChain: nextChain,
+      drumLaneCount: getEffectiveDrumLaneCount(nextChain, state.drumLaneCount),
+      isPatternRepeatOn: false,
+      currentDrumPatternEdit: patterns[0].patternIndex,
+      userDrumPatternEdit: patterns[0].patternIndex,
+      selectedChainIds: createdClips.map((c) => c.id),
+      ...(swing !== undefined ? { swing } : {})
+    };
   }),
 });

@@ -11,7 +11,8 @@ import { CadencesView } from './CadencesView';
 import { HarmonicFlowView } from './HarmonicFlowView';
 import { ChordBuilderView } from './ChordBuilderView';
 import { getChordRole } from './chordRoleUtils';
-import { LayoutGrid, GitFork, Sliders, Disc, Music, Plus } from 'lucide-react';
+import { LayoutGrid, GitFork, Sliders, Disc, Music, Plus, Flame } from 'lucide-react';
+import { loadHarmonyEngine } from '../../core/assistant/loaders';
 
 // ------- Helpers -------
 
@@ -66,6 +67,7 @@ const ROLE_RGB = {
 interface ChordCardProps {
   chord: string;
   probability?: number;
+  tier?: 1 | 2 | 3;
   role: 'reposo' | 'tension' | 'subdominante' | 'spicy' | 'exotic';
   small?: boolean;
   onQuickAppend?: (chord: string) => void;
@@ -74,6 +76,7 @@ interface ChordCardProps {
 const ChordCard: React.FC<ChordCardProps> = ({
   chord,
   probability = 0,
+  tier = 1,
   role,
   small,
   onQuickAppend
@@ -105,12 +108,21 @@ const ChordCard: React.FC<ChordCardProps> = ({
   };
 
   const rgb = ROLE_RGB[role];
+  const isFocal = tier === 3 || probability >= 0.62;
+  const isWarm = tier === 2 || probability >= 0.36;
 
-  // Estilo de tarjeta con intensidad de color de fondo y borde según la probabilidad (0 a 1)
-  const cardStyle = {
-    backgroundColor: `rgba(${rgb}, ${0.07 + probability * 0.72})`,
-    borderColor: `rgba(${rgb}, ${0.15 + probability * 0.65})`,
-    boxShadow: probability > 0.5 ? `0 0 10px rgba(${rgb}, ${probability * 0.35})` : 'none',
+  // Campo magnético visual: luminosidad, elevación y aura CRT sin porcentajes
+  const cardStyle: React.CSSProperties = {
+    backgroundColor: `rgba(${rgb}, ${0.06 + probability * 0.56})`,
+    borderColor: isFocal
+      ? `rgba(${rgb}, 0.92)`
+      : `rgba(${rgb}, ${0.14 + probability * 0.55})`,
+    boxShadow: isFocal
+      ? `0 0 14px rgba(${rgb}, 0.48), inset 0 0 8px rgba(${rgb}, 0.25)`
+      : isWarm
+        ? `0 0 7px rgba(${rgb}, ${probability * 0.28})`
+        : 'none',
+    opacity: probability > 0 ? Math.min(1, 0.52 + probability * 0.54) : 0.78,
     color: '#F3F4F6'
   };
 
@@ -124,14 +136,14 @@ const ChordCard: React.FC<ChordCardProps> = ({
 
   return (
     <div
-      className={`chord-card-matrix ${role} ${small ? 'small' : ''}`}
+      className={`chord-card-matrix ${role} ${small ? 'small' : ''} ${isFocal ? 'magnetic-focal' : ''}`}
       data-chord={chord}
       style={cardStyle}
       onMouseDown={handleMouseDown}
       onMouseEnter={handleMouseEnter}
       onTouchStart={handleTouchStart}
-      title={`${chord} · Click y desliza para audición · Arrastra al timeline o Shift+Click / (+) para añadir al final`}
     >
+      {isFocal && <span className="chord-magnetic-pip" style={{ backgroundColor: `rgb(${rgb})` }} />}
       {onQuickAppend && (
         <button
           type="button"
@@ -143,16 +155,20 @@ const ChordCard: React.FC<ChordCardProps> = ({
             e.stopPropagation();
             onQuickAppend(chord);
           }}
-          title={`Añadir ${chord} al final de la progresión`}
+          aria-label={`Añadir ${chord}`}
         >
           <Plus size={10} strokeWidth={2.5} />
         </button>
       )}
       <span className="chord-matrix-name">{chord}</span>
-      {probability > 0.02 && (
-        <span className="chord-matrix-pct" style={{ color: '#fff', opacity: 0.85 }}>
-          {Math.round(probability * 100)}%
-        </span>
+      {probability > 0.14 && (
+        <span
+          className="chord-magnetic-bar"
+          style={{
+            width: `${Math.round(Math.min(1, probability) * 86)}%`,
+            backgroundColor: `rgba(${rgb}, ${isFocal ? 0.95 : 0.65})`
+          }}
+        />
       )}
     </div>
   );
@@ -208,8 +224,8 @@ const MatrixView: React.FC<MatrixViewProps> = ({
   }, [key_, scale, matrixMode]);
 
   const sugMap = useMemo(() => {
-    const m: Record<string, number> = {};
-    suggestions.forEach(s => { m[s.chord] = s.probability; });
+    const m: Record<string, { prob: number; tier?: 1 | 2 | 3 }> = {};
+    suggestions.forEach(s => { m[s.chord] = { prob: s.probability, tier: s.tier }; });
     return m;
   }, [suggestions]);
 
@@ -256,12 +272,13 @@ const MatrixView: React.FC<MatrixViewProps> = ({
               const varSuffix = getVariationSuffix(row.suffix, col.quality);
               const chordName = `${col.root}${varSuffix}`;
               const role = getChordRole(chordName, key_, scale);
-              const prob = sugMap[chordName];
+              const hit = sugMap[chordName];
               return (
                 <ChordCard
                   key={`${row.suffix}-${colIdx}`}
                   chord={chordName}
-                  probability={prob}
+                  probability={hit?.prob}
+                  tier={hit?.tier}
                   role={role}
                   small={row.suffix !== ''}
                   onQuickAppend={onQuickAppend}
@@ -311,8 +328,8 @@ const TransposedMatrixView: React.FC<MatrixViewProps> = ({
   }, [key_, scale, matrixMode]);
 
   const sugMap = useMemo(() => {
-    const m: Record<string, number> = {};
-    suggestions.forEach(s => { m[s.chord] = s.probability; });
+    const m: Record<string, { prob: number; tier?: 1 | 2 | 3 }> = {};
+    suggestions.forEach(s => { m[s.chord] = { prob: s.probability, tier: s.tier }; });
     return m;
   }, [suggestions]);
 
@@ -357,12 +374,13 @@ const TransposedMatrixView: React.FC<MatrixViewProps> = ({
               const varSuffix = getVariationSuffix(row.suffix, col.quality);
               const chordName = `${col.root}${varSuffix}`;
               const role = getChordRole(chordName, key_, scale);
-              const prob = sugMap[chordName];
+              const hit = sugMap[chordName];
               return (
                 <ChordCard
                   key={`${degreeIdx}-${row.suffix}`}
                   chord={chordName}
-                  probability={prob}
+                  probability={hit?.prob}
+                  tier={hit?.tier}
                   role={role}
                   small={row.suffix !== ''}
                   onQuickAppend={onQuickAppend}
@@ -384,11 +402,15 @@ export const ChordPalette: React.FC = () => {
     scale,
     selectedChordId,
     chordBlocks,
-    updateSuggestions,
+    tracks,
+    channels,
     chordSuggestions,
+    setChordSuggestions,
+    harmonicTemperature,
+    setHarmonicTemperature,
+    activeHarmonicGap,
     draggingChord,
     setDraggingChord,
-    isAutoSuggestions,
     detectedKey,
     isAutoKey,
     paletteMode,
@@ -398,11 +420,15 @@ export const ChordPalette: React.FC = () => {
     scale: state.scale,
     selectedChordId: state.selectedChordId,
     chordBlocks: state.chordBlocks,
-    updateSuggestions: state.updateSuggestions,
+    tracks: state.tracks,
+    channels: state.channels,
     chordSuggestions: state.chordSuggestions,
+    setChordSuggestions: state.setChordSuggestions,
+    harmonicTemperature: state.harmonicTemperature,
+    setHarmonicTemperature: state.setHarmonicTemperature,
+    activeHarmonicGap: state.activeHarmonicGap,
     draggingChord: state.draggingChord,
     setDraggingChord: state.setDraggingChord,
-    isAutoSuggestions: state.isAutoSuggestions,
     detectedKey: state.detectedKey,
     isAutoKey: state.isAutoKey,
     paletteMode: state.paletteMode,
@@ -514,12 +540,40 @@ export const ChordPalette: React.FC = () => {
   const initialDragChordRef = React.useRef<string | null>(null);
   window.__initialDragChordRef = initialDragChordRef;
 
-  // P3: Solo actualizar automáticamente si el switch está activado
+  // Motor armónico lazy: polariza la paleta en tiempo real según contexto, hueco activo, melodía y temperatura
   useEffect(() => {
-    if (isAutoSuggestions) {
-      updateSuggestions();
-    }
-  }, [key, scale, selectedChordId, chordBlocks.length, updateSuggestions, isAutoSuggestions]);
+    let cancelled = false;
+    const rafId = requestAnimationFrame(() => {
+      loadHarmonyEngine().then((engine) => {
+        if (cancelled) return;
+        const field = engine.computeMagneticField({
+          key,
+          scale,
+          chordBlocks,
+          selectedChordId,
+          activeGap: activeHarmonicGap,
+          tracks,
+          channels,
+          temperature: harmonicTemperature
+        });
+        setChordSuggestions(field);
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [
+    key,
+    scale,
+    chordBlocks,
+    selectedChordId,
+    activeHarmonicGap,
+    tracks,
+    channels,
+    harmonicTemperature,
+    setChordSuggestions
+  ]);
 
   // Listener global de ratón y táctil para seguir movimiento y manejar drop
   useEffect(() => {
@@ -644,8 +698,41 @@ export const ChordPalette: React.FC = () => {
             ) : (
               <span className="palette-key-badge manual">{key} {scale}</span>
             )}
+            {activeHarmonicGap && (
+              <span className="palette-gap-focus-pill">
+                {activeHarmonicGap.leftChord || '·'}
+                <span className="gap-focus-dots" />
+                {activeHarmonicGap.rightChord || '→'}
+              </span>
+            )}
           </h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {/* Dial cromático de Temperatura Armónica (0 = puro, 1 = fosforescente) */}
+            <div className="harmonic-temp-control" aria-label="Temperatura armónica">
+              <Flame
+                size={13}
+                className="harmonic-temp-icon"
+                style={{
+                  color:
+                    harmonicTemperature < 0.34
+                      ? '#5296c4'
+                      : harmonicTemperature < 0.68
+                        ? '#c29f46'
+                        : '#d46ea8'
+                }}
+              />
+              <input
+                type="range"
+                className="harmonic-temp-slider"
+                min={0}
+                max={1}
+                step={0.02}
+                value={harmonicTemperature}
+                onChange={(e) => setHarmonicTemperature(parseFloat(e.target.value))}
+                aria-label="Temperatura armónica"
+              />
+            </div>
+
             {/* Selector de vista */}
             <div className="palette-mode-tabs">
               {paletteModes.map(m => (

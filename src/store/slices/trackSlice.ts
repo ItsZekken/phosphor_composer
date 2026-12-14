@@ -51,7 +51,7 @@ export const initialTrackState: TrackState = {
   pianoRollGridSnap: '1/4'
 };
 
-export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, get) => ({
+export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set) => ({
   ...initialTrackState,
 
   addPianoRollTrack: (name) => set((state) => {
@@ -187,7 +187,6 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
       const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   updateMelodyNote: (id, updates) => {
@@ -199,7 +198,6 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
       const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   removeMelodyNote: (id) => {
@@ -211,7 +209,6 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
       const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   setMelodyNotes: (melodyNotes) => {
@@ -220,7 +217,6 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
       const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, melodyNotes, barBeats) : t);
       return { melodyNotes, tracks: nextTracks };
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   setClipboardNotes: (notes) => set({ clipboardNotes: notes }),
@@ -241,7 +237,6 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
       const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 
   removeMelodyNotesBatch: (ids) => {
@@ -255,6 +250,5 @@ export const createTrackSlice: SliceCreator<TrackState & TrackActions> = (set, g
       const nextTracks = state.tracks.map(t => t.id === state.activeTrackId ? syncTrackNotesAfterPianoRollEdit(t, nextNotes, barBeats) : t);
       return { melodyNotes: nextNotes, tracks: nextTracks };
     });
-    if (get().isAutoSuggestions) get().updateSuggestions();
   },
 });

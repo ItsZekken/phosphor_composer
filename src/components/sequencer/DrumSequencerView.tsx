@@ -8,7 +8,9 @@ import { PatternChainArranger } from './PatternChainArranger';
 import { ContextMenuContainer } from '../ui/ContextMenuContainer';
 
 import { CustomSelect } from '../ui/CustomSelect';
-import { Copy, ClipboardPaste, Repeat, Plus, Trash2, Eraser, Layers, Upload } from 'lucide-react';
+import { Copy, ClipboardPaste, Repeat, Plus, Trash2, Eraser, Layers, Upload, Dices, Activity } from 'lucide-react';
+import { DrumPulsePopover, type PulseState } from './DrumPulsePopover';
+import { loadPulseEngine } from '../../core/assistant/loaders';
 import { type DrumChannel } from '../../utils/typeDefinitions';
 import {
   hasExternalFilesPayload,
@@ -43,7 +45,11 @@ export const DrumSequencerView: React.FC = () => {
     isPatternRepeatOn,
     setPatternRepeatOn,
     addDrumChannel,
-    reorderDrumChannels
+    reorderDrumChannels,
+    bpm,
+    chordBlocks,
+    applyGeneratedDrumPattern,
+    applyGeneratedDrumArrangement
   } = useSongStore(useShallow(state => ({
     drumChannels: state.drumChannels || [],
     activeDrumKitId: state.activeDrumKitId,
@@ -62,7 +68,11 @@ export const DrumSequencerView: React.FC = () => {
     isPatternRepeatOn: state.isPatternRepeatOn,
     setPatternRepeatOn: state.setPatternRepeatOn,
     addDrumChannel: state.addDrumChannel,
-    reorderDrumChannels: state.reorderDrumChannels
+    reorderDrumChannels: state.reorderDrumChannels,
+    bpm: state.bpm || 120,
+    chordBlocks: state.chordBlocks || [],
+    applyGeneratedDrumPattern: state.applyGeneratedDrumPattern,
+    applyGeneratedDrumArrangement: state.applyGeneratedDrumArrangement
   })));
   const [expandedChannelId, setExpandedChannelId] = useState<string | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -72,6 +82,18 @@ export const DrumSequencerView: React.FC = () => {
   const [fileDropTargetChannelId, setFileDropTargetChannelId] = useState<string | null>(null);
   const [isNewChannelZoneOver, setIsNewChannelZoneOver] = useState(false);
   const fileDragDepthRef = useRef(0);
+
+  // Estado del Pulse Engine (carga 100% lazy al primer clic)
+  const [pulseState, setPulseState] = useState<PulseState>(() => ({
+    genre: bpm < 95 ? 'lofi' : bpm > 152 ? 'dnb' : bpm >= 124 && bpm <= 134 ? 'house' : 'pop',
+    syncopation: 0.42,
+    density: 0.56,
+    seed: 1,
+    chordCoupling: true
+  }));
+  const [pulseAnchorRect, setPulseAnchorRect] = useState<DOMRect | null>(null);
+  const pulseGroupRef = useRef<HTMLDivElement>(null);
+  const channelSeedRef = useRef<Record<string, number>>({});
 
   const resetFileDragState = useCallback(() => {
     fileDragDepthRef.current = 0;
@@ -207,6 +229,86 @@ export const DrumSequencerView: React.FC = () => {
     setDragOverIndex(null);
   };
 
+  const handleGeneratePulseSingle = useCallback((next: PulseState, syncSwing = false) => {
+    loadPulseEngine().then((engine) => {
+      const store = useSongStore.getState();
+      const patIdx = store.currentDrumPatternEdit;
+      const patLen = (store.patternLengths && store.patternLengths[patIdx]) || 16;
+      const chs = store.drumChannels.length > 0 ? store.drumChannels : DEFAULT_DRUM_CHANNELS;
+      const res = engine.generatePulsePattern({
+        channels: chs,
+        patternLength: patLen,
+        genre: next.genre,
+        syncopation: next.syncopation,
+        density: next.density,
+        seed: next.seed,
+        timeSignature: store.timeSignature,
+        lockedChannelIds: store.lockedDrumChannelIds,
+        chordCoupling: next.chordCoupling,
+        chordBlocks: store.chordBlocks
+      });
+      applyGeneratedDrumPattern(patIdx, res.channelSteps, syncSwing ? { swing: res.recommendedSwing } : undefined);
+    });
+  }, [applyGeneratedDrumPattern]);
+
+  const handleQuickPulseRoll = useCallback(() => {
+    const next: PulseState = { ...pulseState, seed: pulseState.seed + 1 };
+    setPulseState(next);
+    handleGeneratePulseSingle(next, false);
+  }, [pulseState, handleGeneratePulseSingle]);
+
+  const handleGeneratePulseArrangement = useCallback((next: PulseState) => {
+    loadPulseEngine().then((engine) => {
+      const store = useSongStore.getState();
+      const patIdx = store.currentDrumPatternEdit;
+      const patLen = (store.patternLengths && store.patternLengths[patIdx]) || 16;
+      const chs = store.drumChannels.length > 0 ? store.drumChannels : DEFAULT_DRUM_CHANNELS;
+      const arr = engine.generatePulseArrangement({
+        channels: chs,
+        patternLength: patLen,
+        startPatternIndex: patIdx,
+        genre: next.genre,
+        syncopation: next.syncopation,
+        density: next.density,
+        seed: next.seed,
+        timeSignature: store.timeSignature,
+        lockedChannelIds: store.lockedDrumChannelIds,
+        chordCoupling: next.chordCoupling,
+        chordBlocks: store.chordBlocks
+      });
+      applyGeneratedDrumArrangement({
+        patterns: arr.patterns,
+        chainClips: arr.chainClips,
+        patternLength: patLen,
+        swing: arr.recommendedSwing
+      });
+    });
+  }, [applyGeneratedDrumArrangement]);
+
+  const handleRerollChannel = useCallback((channelId: string) => {
+    const nextSeed = (channelSeedRef.current[channelId] ?? pulseState.seed) + 1;
+    channelSeedRef.current[channelId] = nextSeed;
+    loadPulseEngine().then((engine) => {
+      const store = useSongStore.getState();
+      const patIdx = store.currentDrumPatternEdit;
+      const patLen = (store.patternLengths && store.patternLengths[patIdx]) || 16;
+      const chs = store.drumChannels.length > 0 ? store.drumChannels : DEFAULT_DRUM_CHANNELS;
+      const res = engine.generatePulsePattern({
+        channels: chs,
+        patternLength: patLen,
+        genre: pulseState.genre,
+        syncopation: pulseState.syncopation,
+        density: pulseState.density,
+        seed: nextSeed,
+        timeSignature: store.timeSignature,
+        onlyChannelId: channelId,
+        chordCoupling: pulseState.chordCoupling,
+        chordBlocks: store.chordBlocks
+      });
+      applyGeneratedDrumPattern(patIdx, res.channelSteps);
+    });
+  }, [pulseState, applyGeneratedDrumPattern]);
+
   const handleAddChannel = () => {
     const newId = `custom_drum_${Date.now()}`;
     const newChannel: DrumChannel = {
@@ -265,6 +367,32 @@ export const DrumSequencerView: React.FC = () => {
             >
               <Plus size={13} />
             </button>
+
+            {/* Pulse Engine: 1 clic genera groove + botón de Pad XY */}
+            <div ref={pulseGroupRef} className="pulse-toolbar-group">
+              <button
+                type="button"
+                className="physical-btn pulse-roll-btn"
+                onClick={handleQuickPulseRoll}
+                aria-label="Generar ritmo instantáneo"
+              >
+                <Dices size={13} />
+              </button>
+              <button
+                type="button"
+                className={`physical-btn pulse-rack-btn ${pulseAnchorRect ? 'active' : ''}`}
+                onClick={() => {
+                  if (pulseAnchorRect) {
+                    setPulseAnchorRect(null);
+                  } else if (pulseGroupRef.current) {
+                    setPulseAnchorRect(pulseGroupRef.current.getBoundingClientRect());
+                  }
+                }}
+                aria-label="Abrir Pulse Pad XY"
+              >
+                <Activity size={13} />
+              </button>
+            </div>
           </>
         }
         center={
@@ -433,6 +561,7 @@ export const DrumSequencerView: React.FC = () => {
               isFileDragOver={fileDropTargetChannelId === channel.id}
               onFileDragOverChannel={handleFileDragOverChannel}
               onFileDropChannel={handleRackFilesDrop}
+              onRerollChannel={handleRerollChannel}
             />
           ))}
 
@@ -466,6 +595,20 @@ export const DrumSequencerView: React.FC = () => {
         {/* Cadena Visual de Patrones (Arranger) */}
         <PatternChainArranger />
       </div>
+
+      {/* Popover flotante del Pulse Engine (Pad XY + ADNs + 4x) */}
+      {pulseAnchorRect && (
+        <DrumPulsePopover
+          anchorRect={pulseAnchorRect}
+          pulseState={pulseState}
+          bpm={bpm}
+          hasChords={chordBlocks.length > 0}
+          onUpdateState={setPulseState}
+          onGenerateSingle={handleGeneratePulseSingle}
+          onGenerateArrangement={handleGeneratePulseArrangement}
+          onClose={() => setPulseAnchorRect(null)}
+        />
+      )}
     </div>
   );
 };

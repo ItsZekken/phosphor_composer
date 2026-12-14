@@ -242,16 +242,15 @@ const CadenceCard: React.FC<CadenceCardProps> = ({ cadence, chords, sugMap }) =>
   return (
     <div
       className="cadence-card"
-      style={{ '--role-color': ROLE_COLORS[cadence.role] } as React.CSSProperties}
+      style={{
+        '--role-color': ROLE_COLORS[cadence.role],
+        boxShadow: avgProb > 0.45 ? `0 0 12px rgba(132, 112, 204, ${avgProb * 0.32})` : undefined,
+        opacity: Math.min(1, 0.58 + avgProb * 0.5)
+      } as React.CSSProperties}
     >
       <div className="cadence-header">
         <span className="cadence-style-tag">{cadence.tag}</span>
-        <span className="cadence-name">{cadence.name}</span>
-        {avgProb > 0.2 && (
-          <span className="cadence-match">
-            {Math.round(avgProb * 100)}%
-          </span>
-        )}
+        <span className="cadence-name">{cadence.name.split('(')[0].trim()}</span>
       </div>
       <div className="cadence-chords">
         {chords.map((chord, i) => (
@@ -299,9 +298,6 @@ export const CadencesView: React.FC<CadencesViewProps> = ({ currentKey, suggesti
 
   return (
     <div className="cadences-view">
-      <p className="cadences-hint">
-        Arrastra los acordes individuales o toda la cadencia a la timeline. Ordenadas por afinidad con tu melodía activa.
-      </p>
       <div className="cadences-list">
         {sorted.map(({ cadence, chords }) => (
           <CadenceCard

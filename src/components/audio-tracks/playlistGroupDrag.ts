@@ -486,8 +486,8 @@ export function startPlaylistGroupDrag({
         true
       );
       useSongStore.setState(finalPatch);
-      if (useSongStore.getState().isAutoKey || useSongStore.getState().isAutoSuggestions) {
-        useSongStore.getState().updateSuggestions();
+      if (useSongStore.getState().isAutoKey) {
+        useSongStore.getState().syncAutoKey();
       }
     } else {
       useSongStore.temporal.getState().resume();

@@ -5,8 +5,8 @@ import type {
   TimeSignature,
   ChordBlock,
   MelodyNote,
-  GhostNote,
   ChordSuggestion,
+  ActiveHarmonicGap,
   ActiveView,
   ChannelConfig,
   ChannelInstrument,
@@ -90,14 +90,14 @@ export interface HarmonyState {
   chordClipboard: ChordBlock[];
   chordTimelineViewport: { scrollLeft: number; zoomLevel: number };
   chordSuggestions: ChordSuggestion[];
-  ghostNotes: GhostNote[];
+  harmonicTemperature: number;
+  activeHarmonicGap: ActiveHarmonicGap | null;
   paletteMode: PaletteMode;
   matrixMode: MatrixMode;
   pattern: string;
   customPatterns: PatternDef[];
   chordOctaveShift: number;
   styleMarkers: StyleMarker[];
-  isAutoSuggestions: boolean;
   draggingChord: string | null;
   draggingStyle: string | null;
 }
@@ -132,11 +132,12 @@ export interface HarmonyActions {
   addStyleMarker: (marker: StyleMarker) => void;
   removeStyleMarker: (id: string) => void;
   updateStyleMarker: (id: string, updates: Partial<StyleMarker>) => void;
-  setAutoSuggestions: (isAutoSuggestions: boolean) => void;
+  setHarmonicTemperature: (temperature: number) => void;
+  setActiveHarmonicGap: (gap: ActiveHarmonicGap | null) => void;
+  setChordSuggestions: (suggestions: ChordSuggestion[]) => void;
   setDraggingChord: (chord: string | null) => void;
   setDraggingStyle: (style: string | null) => void;
-  updateSuggestions: () => void;
-  setGhostNotes: (ghostNotes: GhostNote[]) => void;
+  syncAutoKey: () => void;
   refreshPatterns: () => Promise<void>;
 }
 
@@ -186,6 +187,7 @@ export interface DrumState {
   drumTimelineViewport: { scrollLeft: number; zoomLevel: number };
   isPatternRepeatOn: boolean;
   currentChainItemId: string | null;
+  lockedDrumChannelIds: string[];
 }
 
 export interface DrumActions {
@@ -237,6 +239,18 @@ export interface DrumActions {
   clearPatternChain: () => void;
   removeChainItem: (id: string) => void;
   moveChainItem: (fromIndex: number, toIndex: number) => void;
+  toggleLockDrumChannel: (channelId: string) => void;
+  applyGeneratedDrumPattern: (
+    patternIndex: number,
+    channelSteps: Record<string, DrumStep[]>,
+    options?: { swing?: number }
+  ) => void;
+  applyGeneratedDrumArrangement: (payload: {
+    patterns: Array<{ patternIndex: number; name?: string; channelSteps: Record<string, DrumStep[]> }>;
+    chainClips: Array<{ patternIndex: number; startMeasure: number; durationMeasures: number; laneIndex?: number }>;
+    patternLength?: number;
+    swing?: number;
+  }) => void;
 }
 
 export interface MixerState {

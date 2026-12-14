@@ -1,7 +1,14 @@
-import React, { useMemo } from 'react';
-import { Search, Check } from 'lucide-react';
+/**
+ * ScaleFinderSection.tsx
+ * Tonalidades sugeridas ponderadas en PIANO ROLL (3 píldoras luminosas con pre-escucha, 0 textos largos).
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { Triangle } from 'lucide-react';
 import type { MelodyNote, NoteClass, ScaleType } from '../../utils/typeDefinitions';
-import { findMatchingScales, formatPitchClasses } from '../../core/music';
+import type { KeySuggestion } from '../../core/assistant/types';
+import { loadHarmonyEngine } from '../../core/assistant/loaders';
+import { toneEngine } from '../../audio/toneEngine';
 
 interface ScaleFinderSectionProps {
   selectedNoteIds: string[];
@@ -18,63 +25,73 @@ export const ScaleFinderSection: React.FC<ScaleFinderSectionProps> = ({
   currentScale,
   onSelectScale
 }) => {
-  const selectedNotes = useMemo(() => {
-    return melodyNotes.filter(n => selectedNoteIds.includes(n.id));
+  const targetNotes = useMemo(() => {
+    if (selectedNoteIds.length > 0) {
+      const sel = new Set(selectedNoteIds);
+      const filtered = melodyNotes.filter((n) => sel.has(n.id) && !n.muted);
+      if (filtered.length > 0) return filtered;
+    }
+    return melodyNotes.filter((n) => !n.muted);
   }, [melodyNotes, selectedNoteIds]);
 
-  const targetNotes = selectedNotes.length > 0 ? selectedNotes : melodyNotes;
+  const [suggestions, setSuggestions] = useState<KeySuggestion[]>([]);
 
-  const pitchClasses = useMemo(() => {
-    const pcs = new Set<number>();
-    targetNotes.forEach(n => pcs.add(n.midi % 12));
-    return Array.from(pcs);
+  useEffect(() => {
+    if (targetNotes.length === 0) {
+      setSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    loadHarmonyEngine().then((engine) => {
+      if (cancelled) return;
+      setSuggestions(engine.detectWeightedKeysFromNotes(targetNotes, 3));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [targetNotes]);
 
-  const formattedPitches = useMemo(() => formatPitchClasses(pitchClasses), [pitchClasses]);
-
-  const scaleMatches = useMemo(() => {
-    return findMatchingScales(pitchClasses, currentKey, currentScale, 5);
-  }, [pitchClasses, currentKey, currentScale]);
-
   return (
-    <div className="scale-finder-section">
+    <div
+      className="scale-finder-section"
+      onMouseLeave={() => toneEngine.playChordPreviewStop()}
+    >
       <div className="scale-finder-header">
-        <Search size={13} />
-        <span>Scale Finder</span>
-        {formattedPitches && <span className="pitch-list">({formattedPitches})</span>}
+        <Triangle size={11} />
+        <span>TONALIDAD</span>
       </div>
 
-      {targetNotes.length === 0 ? (
-        <div className="scale-finder-empty">
-          Selecciona o crea notas para buscar la escala adecuada
+      {suggestions.length === 0 ? (
+        <div className="prism-empty-dots" aria-hidden="true">
+          <span className="prism-pip" />
+          <span className="prism-pip" />
+          <span className="prism-pip" />
         </div>
-      ) : scaleMatches.length === 0 ? (
-        <div className="scale-finder-empty">No se encontraron escalas coincidentes</div>
       ) : (
-        <div className="scale-finder-list">
-          <div className="scale-finder-subtext">
-            {selectedNotes.length > 0
-              ? `${selectedNotes.length} nota(s) seleccionada(s)`
-              : `Basado en ${melodyNotes.length} nota(s) de la melodía`}
-          </div>
-          {scaleMatches.map((match) => (
-            <button
-              key={`${match.key}-${match.scale}`}
-              type="button"
-              className={`scale-match-item ${match.isCurrent ? 'active-scale' : ''}`}
-              onClick={() => onSelectScale(match.key, match.scale)}
-              title={`Establecer tonalidad y escala a ${match.label}`}
-            >
-              <span className="scale-name">
-                {match.isCurrent && <Check size={12} className="check-icon" />}
-                {match.label}
-                {match.isCurrent && <span className="current-badge">(Actual)</span>}
-              </span>
-              <span className={`match-badge ${match.matchPercentage === 100 ? 'full-match' : 'partial-match'}`}>
-                {match.matchPercentage}%
-              </span>
-            </button>
-          ))}
+        <div className="prism-keys-row compact">
+          {suggestions.map((ks) => {
+            const isCurrent = ks.key === currentKey && ks.scale === currentScale;
+            return (
+              <button
+                key={`${ks.key}-${ks.scale}`}
+                type="button"
+                className={`prism-key-pill ${isCurrent ? 'active' : ''}`}
+                onMouseEnter={() => toneEngine.playChordPreviewStart(ks.tonicChord)}
+                onMouseLeave={() => toneEngine.playChordPreviewStop()}
+                onClick={() => {
+                  toneEngine.playChordPreviewStop();
+                  onSelectScale(ks.key, ks.scale);
+                }}
+              >
+                <span className="prism-key-label">{ks.shortLabel}</span>
+                <span className="prism-pips" aria-hidden="true">
+                  {[1, 2, 3, 4].map((n) => (
+                    <span key={n} className={`prism-pip ${n <= ks.pips ? 'on' : ''}`} />
+                  ))}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

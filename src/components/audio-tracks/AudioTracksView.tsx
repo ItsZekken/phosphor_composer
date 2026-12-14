@@ -715,7 +715,6 @@ export const AudioTracksView: React.FC = () => {
           selectedChainIds: [],
           selectedClipIds: []
         });
-        if (state.isAutoSuggestions) useSongStore.getState().updateSuggestions();
       };
 
       // Supr / Backspace: Borrar selección en las 4 capas (1 paso Undo)
@@ -920,8 +919,7 @@ export const AudioTracksView: React.FC = () => {
             selectedChainIds: pastedDrumIds,
             selectedClipIds: pastedAudioIds
           });
-          if (state.isAutoSuggestions) useSongStore.getState().updateSuggestions();
-        }
+          }
         return;
       }
 
@@ -1054,7 +1052,6 @@ export const AudioTracksView: React.FC = () => {
           selectedChainIds: dupDrumIds,
           selectedClipIds: dupAudioIds
         });
-        if (state.isAutoSuggestions) useSongStore.getState().updateSuggestions();
         return;
       }
 

@@ -52,17 +52,15 @@ export const createTransportSlice: SliceCreator<TransportState & TransportAction
 
   setKey: (key) => {
     set({ key, isAutoKey: false, detectedKey: null });
-    get().updateSuggestions();
   },
 
   setScale: (scale) => {
     set({ scale, isAutoKey: false, detectedKey: null });
-    get().updateSuggestions();
   },
 
   setIsAutoKey: (isAutoKey) => {
     set({ isAutoKey });
-    if (isAutoKey) get().updateSuggestions();
+    if (isAutoKey) get().syncAutoKey();
   },
 
   setTimeSignature: (timeSignature) => set({ timeSignature }),
@@ -85,16 +83,7 @@ export const createTransportSlice: SliceCreator<TransportState & TransportAction
   }),
 
   setCurrentBeat: (currentBeat) => {
-    const oldBeat = get().currentBeat;
     set({ currentBeat });
-    if (get().isPlaying) return;
-    if (!get().selectedChordId) {
-      const oldMeasure = Math.floor(oldBeat / 4);
-      const newMeasure = Math.floor(currentBeat / 4);
-      if (oldMeasure !== newMeasure) {
-        get().updateSuggestions();
-      }
-    }
   },
 
   setPlaybackStep: (step: number) => set({ playbackStep: step }),
